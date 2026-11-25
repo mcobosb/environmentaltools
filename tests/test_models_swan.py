@@ -322,3 +322,42 @@ def test_new_project(tmp_path):
     (tmp_path / "p" / "inputs" / "states.csv").write_text("id,Hs,Tp,DirM\nmine,1,8,180\n")
     swan.new_project(tmp_path / "p", overwrite=True, verbose=False)
     assert "mine" in (tmp_path / "p" / "inputs" / "states.csv").read_text()   # inputs that exist are kept
+
+
+def test_maps_on_grid_coordinates(tmp_path):
+    """Maps are drawn on the grid coordinates: in UTM the XP/YP of SWAN tables keep only 4 significant digits."""
+    import matplotlib
+    import yaml
+
+    matplotlib.use("Agg")
+    x0, y0 = 550000.0, 4060000.0
+    xs, ys = np.meshgrid(np.linspace(x0 - 500, x0 + 3500, 20), np.linspace(y0 - 500, y0 + 3500, 20))
+    np.savetxt(tmp_path / "bathy.xyz", np.column_stack([xs.ravel(), ys.ravel(), 20 + 0 * xs.ravel()]))
+    pd.DataFrame({"id": [1], "Hs": [1.0], "Tp": [8.0], "DirM": [180.0]}).to_csv(tmp_path / "states.csv", index=False)
+    f = tmp_path / "swan.yaml"
+    f.write_text(yaml.safe_dump({
+        "grids": {"g": {"regular": {"xp": x0, "yp": y0, "alp": 0, "dx": 50, "dy": 50, "nx": 61, "ny": 41},
+                        "bathymetry": {"file": "bathy.xyz"}, "boundaries": [{"side": "S"}]}},
+        "outputs": {"maps": {"g": {"quantities": ["XP", "YP", "HSIGN", "DIR"]}}},
+        "states": {"file": "states.csv", "id": "id"}}))
+    cfg = swan.load_config(f)
+    g = cfg.grids()["g"]
+    (cfg.results_dir / "1").mkdir(parents=True)
+    rows = [f"{float(f'{x:.4g}'):.4E} {float(f'{y:.4g}'):.4E} {1 + (y - y0) / 2000:.3f} 180.0"   # as SWAN writes them
+            for x, y in zip(g.x.ravel(), g.y.ravel())]
+    (cfg.results_dir / "1" / "map_g.tab").write_text("\n".join(rows) + "\n")
+    m = swan.read_map(cfg, "1", "g")
+    assert np.unique(m.y).size < 10                                     # 41 rows of nodes, a few distinct YP
+    ax = swan.plot_map(cfg, "1", "g")
+    assert ax.get_ylim() == (y0, y0 + 2000) and ax.get_xlim() == (x0, x0 + 3000)
+    from matplotlib.quiver import Quiver
+
+    arrows = next(c for c in ax.collections if isinstance(c, Quiver))
+    assert np.unique(arrows.get_offsets()[:, 1]).size > 10            # arrows on the grid rows, not on a few YP
+    ax.figure.canvas.draw()
+    labels = [t.get_text() for t in ax.get_xticklabels() if t.get_text()]
+    assert len(labels) == len(set(labels)) and "550.5" in labels       # km with decimals, none repeated
+    assert ax.figure.axes[-1].get_ylabel() == "Hs (m)"                   # colour bar with units
+    fig = swan.plot_case_maps(cfg, "1")
+    ticks = fig.axes[-1].get_yticks()
+    assert np.allclose(ticks * 10, np.round(ticks * 10))                 # round levels (0.1 m), not 3.766…

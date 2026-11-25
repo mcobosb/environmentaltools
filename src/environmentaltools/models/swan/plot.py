@@ -9,6 +9,15 @@ import pandas as pd
 from .cases import boundary_distances
 from .read import read_map
 
+#: Colour bar labels of the map columns (others are shown with their column name).
+QUANTITY_LABELS = {
+    "hs": "Hs (m)", "hswell": "Hs swell (m)", "tps": "Tp (s)", "rtp": "Tp (s)", "tm01": "Tm01 (s)", "tm02": "Tm02 (s)",
+    "tmm10": "Tm-1,0 (s)", "per": "T (s)", "rper": "T (s)", "dir": "Mean direction (°, nautical)",
+    "pdir": "Peak direction (°, nautical)", "dspr": "Directional spreading (°)", "depth": "Depth (m)",
+    "wlength": "Wave length (m)", "steepw": "Wave steepness (-)", "qb": "Fraction of breaking waves (-)",
+    "setup": "Set-up (m)", "ubot": "Ubot (m/s)", "urms": "Urms (m/s)", "dissip": "Dissipation (W/m²)",
+}
+
 
 def plot_grids(cfg, ax=None, every=10, depth=True):
     """Grids (outline and every ``every``-th grid line), forced boundaries and output points.
@@ -61,7 +70,7 @@ def _map_shape(cfg, grid):
 def _km_axes(ax):
     from matplotlib.ticker import FuncFormatter
 
-    f = FuncFormatter(lambda v, _: f"{v / 1000:.0f}")
+    f = FuncFormatter(lambda v, _: f"{v / 1000:g}")          # 13.5 km stays 13.5 (not 14, repeated)
     ax.xaxis.set_major_formatter(f)
     ax.yaxis.set_major_formatter(f)
     ax.set_xlabel("x (km)", fontsize=8)
@@ -73,8 +82,9 @@ def plot_map(cfg, case, grid, quantity="hs", ax=None, cmap="viridis", arrows="di
              levels=20, **kw):
     """Map of a result quantity for a case (from ``map_<grid>.tab``), with direction arrows.
 
-    The values are drawn on the structured (curvilinear or regular) grid, so dry nodes
-    and land stay blank.
+    The values are drawn on the structured (curvilinear or regular) grid, with the node
+    coordinates of the grid (the XP/YP of a SWAN table keep only ~4 significant digits:
+    ±50 m in x and ±500 m in y in UTM), so dry nodes and land stay blank.
 
     Args:
         n_arrows (int): Approximate number of arrows along each axis (one per spatial bin).
@@ -86,14 +96,20 @@ def plot_map(cfg, case, grid, quantity="hs", ax=None, cmap="viridis", arrows="di
     shape = _map_shape(cfg, grid)
     structured = len(m) == shape[0] * shape[1]
     if structured:
-        # land = nodes dry in the INPUT bathymetry (output DEPTH includes the wave set-up, so land
-        # nodes stored at DEPMIN can appear slightly wet with Hs ≈ 0)
-        dep = cfg.grids()[grid].depth
+        g = cfg.grids()[grid]
+        sel = (slice(None), slice(None))
         sub = ((cfg["outputs"].get("maps") or {}).get(grid) or {}).get("subgrid")
         if sub:
             i1, i2, j1, j2 = sub
-            dep = dep[j1:j2 + 1, i1:i2 + 1]
-        wet &= pd.Series(np.nan_to_num(dep, nan=0).ravel() > cfg["set"]["depmin"], index=m.index)
+            sel = (slice(j1, j2 + 1), slice(i1, i2 + 1))
+        # node coordinates from the grid, not XP/YP (~4 significant digits); missing nodes keep XP/YP
+        gx, gy = g.x[sel].ravel(), g.y[sel].ravel()
+        missing = np.isnan(gx) | np.isnan(gy)
+        m = m.assign(x=np.where(missing, m.get("x", np.nan), gx), y=np.where(missing, m.get("y", np.nan), gy))
+        # land = nodes dry in the INPUT bathymetry (output DEPTH includes the wave set-up, so land
+        # nodes stored at DEPMIN can appear slightly wet with Hs ≈ 0)
+        dep = g.depth[sel]
+        wet &= pd.Series((np.nan_to_num(dep, nan=0).ravel() > cfg["set"]["depmin"]) & ~missing, index=m.index)
     elif "depth" in m:
         wet &= m.depth > cfg["set"]["depmin"]
     if structured:
@@ -102,7 +118,7 @@ def plot_map(cfg, case, grid, quantity="hs", ax=None, cmap="viridis", arrows="di
         tc = ax.contourf(X, Y, Z, levels=levels, cmap=cmap, **kw)
     else:                                                      # unknown layout: scattered nodes
         tc = ax.tricontourf(m.x[wet], m.y[wet], m[quantity][wet], levels=levels, cmap=cmap, **kw)
-    plt.colorbar(tc, ax=ax, label=quantity, shrink=0.8)
+    plt.colorbar(tc, ax=ax, label=QUANTITY_LABELS.get(quantity, quantity), shrink=0.8)
     if arrows and arrows in m:
         s = m[wet & m[arrows].notna()]
         bx = np.floor((s.x - s.x.min()) / (np.ptp(s.x) / n_arrows + 1e-9))
@@ -183,7 +199,9 @@ def plot_case_maps(cfg, case, folder=None, quantity=None, file_name=None, dpi=No
     meta_f = next((f for f in metas if f.exists()), None)
     v = json.loads(meta_f.read_text())["values"] if meta_f else {}
     vmax = max(np.nanmax(read_map(cfg, case, g, folder)[quantity].to_numpy()) for g in grids)
-    levels = np.linspace(0, vmax if vmax > 0 else 1, 21)        # same colour scale in every panel
+    from matplotlib.ticker import MaxNLocator
+
+    levels = MaxNLocator(nbins=20).tick_values(0, vmax if vmax > 0 else 1)    # round values, same in every panel
     for ax, g in zip(axs[0], grids):
         plot_map(cfg, case, g, quantity, ax=ax, folder=folder, n_arrows=fs.get("n_arrows", 20), levels=levels)
         if pts is not None:
