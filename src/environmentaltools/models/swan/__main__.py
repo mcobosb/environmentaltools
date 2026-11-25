@@ -1,10 +1,11 @@
 """Command line of the SWAN workflow: ``python -m environmentaltools.models.swan <step> swan.yaml``.
 
-Steps:
-    prepare       create or update the cases (sea states × variants) and the overview to review them
-    run           run SWAN in the cases without result (only the active variants; --variant NAME, --case NAME,
-                  --filter TEXT for some; --again to repeat)
-    postprocess   tables of all the cases (points, convergence) and maps of the chosen cases (--again for all)
+Steps (block 1 of the project file, the model, is written into every case by prepare):
+    prepare       2. the cases: create or update them (sea states × variants) and the overview to review them
+    run           3. the runs: SWAN in the cases without result (only the active variants; --variant NAME,
+                  --case NAME, --filter TEXT for some; --again to repeat)
+    postprocess   4. the analysis: tables of all the cases (points, convergence) and maps of the chosen cases
+                  (--again for all)
     all           the three steps in a row
 """
 

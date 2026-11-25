@@ -288,3 +288,10 @@ def test_active_variants(project, tmp_path):
     assert len(swan.run(cfg, force=True, verbose=False)) == 2
     with pytest.raises(ValueError):
         swan.load_config(project.file, {"active_variants": ["nope"]})
+
+
+def test_template_loads():
+    """The project template (four blocks) is a valid project file."""
+    cfg = swan.load_config(swan.TEMPLATE)
+    assert list(cfg["grids"]) == ["outer", "inner"] and cfg["grids"]["inner"]["nested_in"] == "outer"
+    assert cfg["states"]["file"] == "states.csv" and cfg["postprocess"]["maps"]["cases"] == []

@@ -5,17 +5,22 @@ When to use: spectral wave propagation over real bathymetry in 2-D
 of sea states. It gives wave fields and spectra, not currents or sediment
 transport (see :mod:`environmentaltools.models.swan_copla`).
 
-Workflow, from one project file (start from ``swan_template.yaml`` in this folder): the
-base configuration (grids, physics, numerics, outputs), the sea states table (one row per
-state, ``states: file``) and, optionally, the variants table (``variants_file``: one row per
-variant, one column per changed key, e.g. ``physics.wcap``). The cases are states × variants::
+Workflow, from one project file (start from ``swan_template.yaml`` in this folder), in four blocks:
+
+1. **the model**: grids and boundaries, physics, numerics and outputs, the same in every case
+   (:func:`inspect_grids` helps to write the boundaries);
+2. **the cases**: the sea states table (one row per state, ``states: file``) and, optionally, the
+   variants table (``variants_file``: one row per variant, one column per changed key, e.g.
+   ``physics.wcap``); the cases are states × variants (step ``prepare``);
+3. **the runs**: SWAN in the cases without result (step ``run``);
+4. **the analysis**: tables of all the cases and maps of chosen ones (step ``postprocess``)::
 
     from environmentaltools.models import swan
 
     cfg = swan.load_config("swan.yaml")
-    swan.prepare(cfg)          # grids, nesting points, one folder per case + overview to review them
-    swan.run(cfg)              # on the machine with SWAN (resumable)
-    swan.postprocess(cfg)      # points.xlsx, convergence.xlsx and maps of chosen cases
+    swan.prepare(cfg)          # 2. grids, nesting points, one folder per case + overview to review them
+    swan.run(cfg)              # 3. on the machine with SWAN (resumable)
+    swan.postprocess(cfg)      # 4. points.xlsx, convergence.xlsx and maps of chosen cases
 
 or from the terminal: ``python -m environmentaltools.models.swan all swan.yaml``.
 
