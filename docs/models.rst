@@ -48,60 +48,74 @@ SWAN and COPLA instead of CSHORE.
 SWAN
 ----
 
-A SWAN project follows the same workflow as BARRIER. The project file (start
-from ``environmentaltools/models/swan/swan_template.yaml``) holds what hardly
-changes: grids, boundaries, physics, numerics, outputs, folders and executable.
-What changes often goes in tables: the sea states (``states: file``, one row per
-state) and, optionally, the variants (``variants_file``: one row per variant, one
-column per changed key such as ``physics.wcap``). The cases are states ×
-active variants (``active_variants``, all by default), one folder per variant
-(``<variant>/<state>``)::
+SWAN (https://swanmodel.sourceforge.io) is the spectral wave model of TU Delft.
+The whole workflow runs from one project file, ``swan.yaml``
+(``python -m environmentaltools.models.swan new <folder>`` creates one that
+runs an idealised beach as it comes), in four blocks:
+
+1. **The model**: the grids (regular, or curvilinear from Delft3D/RGFGRID
+   ``.grd``/``.dep``; nested as in Delft3D-WAVE, with 2-D spectra on the whole
+   perimeter of the nested grid), the boundaries of the outer grid (uniform or
+   variable along them), physics, numerics and outputs (points, spectra, maps).
+   ``inspect_grids`` finds the open-sea boundary.
+2. **The cases**: the sea states table (``states: file``, one row per state)
+   and, optionally, the variants table (``variants_file``: one row per variant,
+   one column per changed key such as ``physics.wcap``). The cases are states ×
+   active variants, one folder per variant (``<variant>/<state>``).
+3. **The runs**: the executable, threads and where the results go (local run
+   folder, results, archive of heavy maps).
+4. **The analysis**: tables of points and convergence of every case and maps of
+   chosen cases::
 
     from environmentaltools.models import swan
 
     cfg = swan.load_config("swan.yaml")
-    swan.prepare(cfg)              # one folder per case + cases_overview.xlsx to review them
-    swan.run(cfg)                  # where SWAN is installed (resumable)
-    swan.postprocess(cfg)          # points.xlsx, convergence.xlsx, maps of chosen cases
+    swan.prepare(cfg)              # 2. one folder per case + cases_overview.xlsx to review them
+    swan.run(cfg)                  # 3. where SWAN is installed (resumable)
+    swan.postprocess(cfg)          # 4. points.xlsx, convergence.xlsx, maps of chosen cases
 
 or from the terminal: ``python -m environmentaltools.models.swan all swan.yaml``.
 Each step only does what is pending: a case whose state or variant changed (or
 every case, if the grids changed) is written again and run again; the rest are
 kept. Example: ``examples/models - E01 - swan_workflow.py``.
 
-Before writing the boundaries, ``swan.inspect_grids("swan.yaml", …)`` (the
-``grids`` section is enough) draws the grids and lists the stretches of water
-along their sides with their ``segment_ij`` and depths: the open-sea boundary is
-usually the longest, deepest one.
+Step by step, block by block (with how to compile SWAN, the minimal example and
+the common problems): :doc:`models/swan`.
 
-Features: curvilinear (Delft3D/RGFGRID ``.grd``/``.dep``) and regular grids,
-nesting as in Delft3D-WAVE (2-D spectra on the whole perimeter of the nested
-grid), uniform or along-boundary variable parametric boundaries, batches of sea
-states × variants, resumable execution on local disk, readers of tables,
-2-D spectra and PRINT diagnostics, and figures.
+.. toctree::
+   :maxdepth: 1
+
+   models/swan
 
 .. currentmodule:: environmentaltools.models.swan
 
 .. autosummary::
    :toctree: _autosummary
 
+   new_project
    load_config
    prepare
    run
    postprocess
+   planar_beach
    write_overview
    read_variants_table
+   load_states
    inspect_grids
+   boundary_distances
+   swan_executable
    read_points
    read_map
    read_table
    read_print
    read_spectra
+   read_spectra_case
    spectrum_parameters
    summary
-   boundary_distances
    plot_grids
    plot_map
+   plot_case_maps
+   plot_wave_field
 
 SWAN → COPLA → Kobayashi
 ------------------------
