@@ -1,71 +1,82 @@
-"""SWAN workflow: grids → project file + tables → prepare → run → postprocess.
+"""SWAN workflow in four blocks: the model → the cases → the runs → the analysis.
 
-A task is organised as::
+Start a project with ``python -m environmentaltools.models.swan new <folder>``: it writes
+``<folder>/swan.yaml`` (every option explained, an idealised beach that runs as it comes) and
+``<folder>/inputs/`` (bathymetry, sea states, output points). The project file is the only file to edit:
 
-    01_INPUTS/      what a person writes
-        swan.yaml       project file: what hardly changes (grids and boundaries, outputs, folders, executable;
-                        physics and numerics default to the validated set-up)
-        states.xlsx     sea states: one row per state (Hs, Tp, Dir, wind…), e.g. the cases selected with MDA
-        variants.xlsx   (optional) variants: one row per variant, one column per changed key written with dots
-                        (physics.wcap = WCAP KOMEN delta=1, boundary_spectrum.spreading_value = 2…); an empty
-                        cell keeps the base value and 'off' removes a command
-        points.csv      output points (name, x, y)
-    02_SCRIPTS/     one short script per step (00 grids, 01 prepare, 02 run, 03 postprocess)
-    03_OUTPUTS/     what the scripts write (cases, results, overview, postprocess)
+1. **The model**, the same in every case: the grids (regular, or curvilinear from Delft3D/RGFGRID
+   ``.grd``/``.dep``), the boundaries of the outer grid, physics, numerics and outputs (points, spectra,
+   maps). A nested grid is forced by its parent on its whole perimeter.
+2. **The cases**: the sea states table (``states: file``, one row per state, e.g. the cases selected with
+   MDA) × the variants table (``variants_file``, optional: one row per variant, one column per changed key
+   written with dots, e.g. ``physics.wcap``; an empty cell keeps the base value and ``off`` removes a
+   command). One folder per case: ``<variant>/<state>`` (without variants, just ``<state>``).
+3. **The runs**: the SWAN executable, in the project file or in the environment variable ``SWAN_EXE``;
+   threads; where the cases run (``run_dir``, local disk) and where the results go (``results_dir``).
+4. **The analysis**: ``postprocess`` writes ``points.xlsx``, ``convergence.xlsx`` and the maps of the
+   cases in ``postprocess: maps: cases``.
 
-Start ``swan.yaml`` from ``environmentaltools/models/swan/swan_template.yaml``.
-
-The cases are every sea state × every active variant (``active_variants`` in ``swan.yaml``, all by default),
-one folder per variant: ``<variant>/<state>`` (without variants, just ``<state>``). Every step only does what
-is pending, so they can be run again at any time: change a row of a table (or the grids) and ``prepare``
-writes those cases again, ``run`` runs them and ``postprocess`` updates the tables; switching a variant on
-or off leaves the cases of the others as they are.
-
-The same steps from the terminal::
+Then run the steps, from Python (below) or from the terminal::
 
     python -m environmentaltools.models.swan prepare swan.yaml
     python -m environmentaltools.models.swan run swan.yaml                    # where SWAN is installed
     python -m environmentaltools.models.swan run swan.yaml --variant komen1   # only the cases of a variant
-    python -m environmentaltools.models.swan run swan.yaml --case base/caso_001
     python -m environmentaltools.models.swan postprocess swan.yaml
     python -m environmentaltools.models.swan all swan.yaml                    # the three in a row
+
+Every step only does what is pending, so they can be run again at any time: change a row of a table (or
+the grids) and ``prepare`` writes those cases again, ``run`` runs them and ``postprocess`` updates the
+tables; switching a variant on or off leaves the cases of the others as they are.
+
+As it comes, this script creates the idealised beach of ``new`` with a second variant and runs it (six
+cases, about a minute with ``SWAN_EXE`` set). For a real coast, replace block 1 of ``swan.yaml`` and the
+tables of ``inputs/``. Guide: "SWAN: user guide" in the documentation of environmentaltools.
 """
+from pathlib import Path
+
 import matplotlib
 
 matplotlib.use("Agg")
+import pandas as pd  # noqa: E402
+
 from environmentaltools.models import swan  # noqa: E402
 
-PROJECT = "01_INPUTS/swan.yaml"
+FOLDER = Path("ideal_beach")
+PROJECT = FOLDER / "swan.yaml"
+if not PROJECT.exists():
+    swan.new_project(FOLDER)                   # swan.yaml + inputs/ (bathymetry, states, points)
 
-# 0. GRIDS (once, before writing the boundaries). With only the grids in swan.yaml:
-#      grids:
-#        ext: {grd: grids/ext.grd, dep: grids/ext.dep}
-#        fina: {grd: grids/fina.grd, dep: grids/fina.dep, nested_in: ext}
-#    draw them and list the stretches of water along their sides (side, segment_ij, depths, length). The open sea
-#    is usually the longest, deepest stretch: copy its segment_ij to   ext: boundaries: - segment_ij: [i1, j1, i2, j2]
-stretches = swan.inspect_grids(PROJECT, points="01_INPUTS/points.csv", file_name="03_OUTPUTS/00_grids.png",
-                               table_file="03_OUTPUTS/00_boundary_stretches.xlsx")
-print(stretches)
+# 1. THE MODEL (block 1 of swan.yaml). Before writing the boundaries of a real coast (with only the grids in
+#    swan.yaml): draw the grids and list the stretches of water along their sides. The open sea is usually the
+#    longest, deepest stretch: copy its segment_ij to   boundaries: - segment_ij: [i1, j1, i2, j2]
+stretches = swan.inspect_grids(PROJECT, points=FOLDER / "inputs" / "points.csv", file_name=FOLDER / "00_grids.png",
+                               table_file=FOLDER / "00_boundary_stretches.xlsx")
+print(stretches[["grid", "side", "segment_ij", "depth_mean", "length_km"]])
 
-cfg = swan.load_config(PROJECT)
-swan.plot_grids(cfg).figure.savefig("03_OUTPUTS/00_grids_and_boundaries.png", dpi=150)   # check the boundaries
+# 2. THE CASES: the sea states of inputs/states.csv × the variants of a table: here the base set-up and the
+#    whitecapping of Delft3D-WAVE 4.07 (delta = 1). In a real project, variants_file goes in swan.yaml
+variants = FOLDER / "inputs" / "variants.csv"
+if not variants.exists():
+    pd.DataFrame({"variant": ["base", "komen1"], "description": ["validated set-up", "as Delft3D-WAVE 4.07"],
+                  "physics.wcap": [None, "WCAP KOMEN delta=1"]}).to_csv(variants, index=False)
+cfg = swan.load_config(PROJECT, {"variants_file": "inputs/variants.csv", "threads": 2,
+                                 "postprocess": {"maps": {"cases": ["base/storm", "komen1/storm"]}}})   # <variant>/<state>
+swan.plot_grids(cfg).figure.savefig(FOLDER / "00_grids_and_boundaries.png", dpi=150)   # check the boundaries
 
-# 1. PREPARE (any computer): one folder per case, <variant>/<state>/ (INPUT_<k>_<grid> + case.json; grid files
-#    in _common/), and cases_overview.xlsx: every case with its status (created / updated / kept) and whether it
-#    has a result, and the active variants side by side with what each one changes in orange → review it
+# one folder per case, <variant>/<state>/ (INPUT_<k>_<grid> + case.json; grid files in _common/), and
+# cases_overview.xlsx: every case with its status and the variants side by side → review it before running
 manifest = swan.prepare(cfg)
 print(manifest["status"].value_counts())
 
-# 2. RUN (computer with SWAN): the cases without result of the active variants; each one runs on local disk
-#    (run_dir) and its outputs are copied to results_dir/<variant>/<state>/ with done.json. Interrupted? Run it
-#    again: it goes on where it stopped
-swan.run(cfg)                                  # or swan.run(cfg, variants=["komen1"]), cases=["base/caso_001"]
+# 3. THE RUNS (computer with SWAN): the cases without result of the active variants; each one runs on local
+#    disk (run_dir) and its outputs are copied to results_dir/<variant>/<state>/ with done.json. Interrupted?
+#    Run it again: it goes on where it stopped
+swan.run(cfg)                                  # or swan.run(cfg, variants=["komen1"]), cases=["base/storm"]
 
-# 3. POSTPROCESS: postprocess_dir/points.xlsx (every case × grid × point, with its variant and sea state),
+# 4. THE ANALYSIS: postprocess_dir/points.xlsx (every case × grid × point, with its variant and sea state),
 #    convergence.xlsx and maps/<variant>/<state>.png of the cases in postprocess: maps: cases
 swan.postprocess(cfg)
 
-# the results can also be read directly, e.g. Hs at every point of the last grid, one column per variant
-pts = swan.read_points(cfg)
-last = pts[pts.grid == cfg.grid_names[-1]]
-print(last.pivot_table(index=["state", "point"], columns="variant", values="hs").head())
+# the results can also be read directly, e.g. Hs at every point of the nested grid, one column per variant
+pts = swan.read_points(cfg, grids=["inner"])
+print(pts.pivot_table(index=["state", "point"], columns="variant", values="hs").round(2))

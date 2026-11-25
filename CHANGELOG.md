@@ -28,6 +28,7 @@ All relevant project updates are documented here:
 - `models.barrier`: BARRIER 1-D estuarine model for any channel: cases from a base case with config and along-channel parameter changes (constant, interpolated, stepwise, Gaussian-smoothed), boundary and tributary files, cross-section monotonicity check and fix, optional YAML project with variants, resumable runner, NetCDF reader with dates and distance to the mouth, series at points, tidal mean, comparison of runs and figures; validated against the Guadalquivir calibration of M. Cobos (potinar)
 
 ### Changed
+- Example `models - E01 - swan_workflow` organised in the four blocks of the workflow and runnable as it comes: it creates the idealised beach of `new` with a variants table (base and `WCAP KOMEN delta=1`) and runs the six cases (checked with SWAN 41.51, about a minute) (potinar)
 - `models.swan`: project template (`swan_template.yaml`), package docstring and command-line help organised in the four blocks of the workflow (the model, the cases, the runs, the analysis), as in `models.barrier`; same keys and values, existing project files are still valid (potinar)
 - BARRIER guide (`docs/models/barrier.rst`), summary in `docs/models.rst` and example `models - E02 - barrier_workflow` organised in the four blocks of the workflow (the model, the cases, the runs, the analysis), with a quick start from `new` (potinar)
 - `netCDF4` declared as a dependency (used by `models.barrier` to check the NetCDF outputs; it only came in through `intake-esgf` and `pyTMD`) (potinar)
