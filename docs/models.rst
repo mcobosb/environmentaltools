@@ -97,6 +97,7 @@ the common problems): :doc:`models/swan`.
    prepare
    run
    postprocess
+   map_cases
    planar_beach
    write_overview
    read_variants_table

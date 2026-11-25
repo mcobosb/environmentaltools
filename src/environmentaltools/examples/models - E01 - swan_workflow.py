@@ -59,8 +59,7 @@ variants = FOLDER / "inputs" / "variants.csv"
 if not variants.exists():
     pd.DataFrame({"variant": ["base", "komen1"], "description": ["validated set-up", "as Delft3D-WAVE 4.07"],
                   "physics.wcap": [None, "WCAP KOMEN delta=1"]}).to_csv(variants, index=False)
-cfg = swan.load_config(PROJECT, {"variants_file": "inputs/variants.csv", "threads": 2,
-                                 "postprocess": {"maps": {"cases": ["base/storm", "komen1/storm"]}}})   # <variant>/<state>
+cfg = swan.load_config(PROJECT, {"variants_file": "inputs/variants.csv", "threads": 2})
 swan.plot_grids(cfg).figure.savefig(FOLDER / "00_grids_and_boundaries.png", dpi=150)   # check the boundaries
 
 # one folder per case, <variant>/<state>/ (INPUT_<k>_<grid> + case.json; grid files in _common/), and
@@ -74,7 +73,8 @@ print(manifest["status"].value_counts())
 swan.run(cfg)                                  # or swan.run(cfg, variants=["komen1"]), cases=["base/storm"]
 
 # 4. THE ANALYSIS: postprocess_dir/points.xlsx (every case × grid × point, with its variant and sea state),
-#    convergence.xlsx and maps/<variant>/<state>.png of the cases in postprocess: maps: cases
+#    convergence.xlsx and maps/<variant>/<state>.png of the cases in postprocess: maps: cases (storm in the
+#    template: the storm of every variant)
 swan.postprocess(cfg)
 
 # the results can also be read directly, e.g. Hs at every point of the nested grid, one column per variant

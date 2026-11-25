@@ -481,7 +481,9 @@ only when there are new results or the project file changed:
   the iterations, the errors and warnings of ``PRINT`` and the minutes
   (:func:`summary`);
 - ``maps/<case>.png``: the maps of the cases listed in
-  ``postprocess: maps: cases`` (:func:`plot_case_maps`).
+  ``postprocess: maps: cases`` (:func:`plot_case_maps`); a state without
+  variant (``storm``) stands for that state in every active variant
+  (:func:`map_cases`).
 
 **Review** ``convergence.xlsx``: calm states (Hs ~0.2 m) often use up the
 iterations without reaching the required percentage.

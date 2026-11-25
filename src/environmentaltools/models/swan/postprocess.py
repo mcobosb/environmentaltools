@@ -7,7 +7,8 @@ folder). Each call only does what is pending:
   state of the case), see :func:`~environmentaltools.models.swan.read_points`;
 - ``convergence.xlsx``: one row per case and grid (accuracy reached, iterations, errors, minutes),
   see :func:`~environmentaltools.models.swan.summary`;
-- ``maps/<case>.png``: the saved maps of the cases listed in ``postprocess: maps: cases``.
+- ``maps/<case>.png``: the saved maps of the cases listed in ``postprocess: maps: cases`` (a
+  state without variant, e.g. ``storm``, stands for that state in every active variant).
 
 The two tables are written again when there are new results or the project file changed; a map
 figure when its case was run again.
@@ -19,6 +20,24 @@ import pandas as pd
 
 from ..common.tables import is_up_to_date, write_tables
 from .read import _cases, read_points, summary
+
+
+def map_cases(cfg, names=None):
+    """Cases of the map figures: ``postprocess: maps: cases`` (or ``names``) with every name without variant
+    (a state, e.g. ``storm``) replaced by that state in every active variant (``base/storm``, ``komen1/storm``…).
+
+    Returns:
+        list[str]: Case names (``<variant>/<state>``, or ``<state>`` without variants).
+    """
+    if names is None:
+        names = (cfg["postprocess"].get("maps") or {}).get("cases")
+    out = []
+    for name in map(str, names or []):
+        if "/" in name or not cfg.variant_names:
+            out.append(name)
+        else:
+            out += [f"{v}/{name}" for v in cfg.variant_names]
+    return out
 
 
 def postprocess(cfg, force=False, verbose=True):
@@ -71,7 +90,7 @@ def postprocess(cfg, force=False, verbose=True):
 
     maps = (cfg["postprocess"].get("maps") or {})
     finished = set(_cases(cfg))
-    for case in maps.get("cases") or []:
+    for case in map_cases(cfg):
         f = out / "maps" / f"{case}.png"
         if case not in finished:
             rows.append({"output": f"maps/{case}.png", "status": "no result"})

@@ -125,6 +125,7 @@ archive_dir: null              # local folder for heavy outputs not copied to re
 postprocess_dir: postprocess   # points.xlsx, convergence.xlsx and maps/<case>.png
 postprocess:
   maps:                        # figures of the saved maps (outputs: maps) of these cases → postprocess_dir/maps/<case>.png
-    cases: [storm]             # e.g. [caso_001, caso_253]; maps with store: archive are only on the computing
-                               # machine
+    cases: [storm]             # e.g. [caso_001, caso_253]; a state without variant stands for that state in every
+                               # active variant (storm → base/storm, komen1/storm); maps with store: archive are only
+                               # on the computing machine
     quantity: null             # hs, tps, dir… (null → the first saved quantity)

@@ -39,12 +39,12 @@ from .read import (quantity_columns, read_map, read_points, read_print, read_spe
                    spectrum_parameters,
                    read_table, summary)
 from .plot import inspect_grids, plot_case_maps, plot_grids, plot_map, plot_wave_field
-from .postprocess import postprocess
+from .postprocess import map_cases, postprocess
 
 __all__ = [
     "DEFAULTS", "SwanConfig", "deep_merge", "load_config", "new_project", "read_variants_table", "TEMPLATE",
     "build_input", "planar_beach", "write_grid_files", "write_nest_points",
-    "boundary_distances", "case_names", "load_states", "prepare", "write_overview", "postprocess",
+    "boundary_distances", "case_names", "load_states", "prepare", "write_overview", "postprocess", "map_cases",
     "run", "swan_executable",
     "quantity_columns", "read_map", "read_points", "read_print", "read_spectra", "read_spectra_case", "spectrum_parameters",
     "read_table", "summary",

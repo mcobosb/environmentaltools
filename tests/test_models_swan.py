@@ -117,8 +117,7 @@ def test_run_with_fake_executable(project, tmp_path):
     assert set(pts.grid) == {"outer", "inner"} and len(pts) == 2 * 2 * 2 and "Hs" in pts   # cases × grids × points
 
 
-@pytest.mark.skipif(__import__("platform").system() == "Windows", reason="fake executable is a shell script")
-def test_archive_maps_and_figures(project, tmp_path):
+def _fake_swan_with_maps(tmp_path):
     exe = tmp_path / "fake_swan"
     # points: 2 rows (x y hs); maps: the whole grid (x y hs) read from the coordinates of the regular grid
     exe.write_text("#!/bin/sh\n"
@@ -127,6 +126,12 @@ def test_archive_maps_and_figures(project, tmp_path):
                    "awk 'BEGIN{for(i=0;i<20;i++)for(j=0;j<20;j++)print 3000+100*i, 4000+100*j, 1+i/20}' > $f; done\n"
                    "printf ' iteration 3; sweep 4\\n accuracy OK in  98.00 %% of wet grid points ( 97.00 %% required)\\n' > PRINT\n")
     exe.chmod(0o755)
+    return exe
+
+
+@pytest.mark.skipif(__import__("platform").system() == "Windows", reason="fake executable is a shell script")
+def test_archive_maps_and_figures(project, tmp_path):
+    exe = _fake_swan_with_maps(tmp_path)
     cfg = swan.load_config(project.file, {
         "executable": str(exe), "archive_dir": str(tmp_path / "archive"), "variants": {},
         "outputs": {"point_quantities": ["XP", "YP", "HSIGN"],
@@ -361,3 +366,21 @@ def test_maps_on_grid_coordinates(tmp_path):
     fig = swan.plot_case_maps(cfg, "1")
     ticks = fig.axes[-1].get_yticks()
     assert np.allclose(ticks * 10, np.round(ticks * 10))                 # round levels (0.1 m), not 3.766…
+
+
+@pytest.mark.skipif(__import__("platform").system() == "Windows", reason="fake executable is a shell script")
+def test_maps_of_a_state_in_every_variant(project, tmp_path):
+    """postprocess: maps: cases: a state without variant stands for that state in every active variant."""
+    cfg = swan.load_config(project.file, {
+        "executable": str(_fake_swan_with_maps(tmp_path)),
+        "outputs": {"point_quantities": ["XP", "YP", "HSIGN"], "maps": {"inner": {"quantities": ["XP", "YP", "HSIGN"]}}},
+        "postprocess": {"maps": {"cases": ["1", "S0/2", "9"]}}})
+    assert sorted(swan.map_cases(cfg)) == ["S0/1", "S0/2", "S0/9", "S1/1", "S1/9"]
+    swan.prepare(cfg, verbose=False)
+    swan.run(cfg, cases=["S1/1", "S0/1", "S0/2"], verbose=False)
+    status = dict(swan.postprocess(cfg, verbose=False)[["output", "status"]].to_numpy())
+    assert [status[f"maps/{c}.png"] for c in ["S1/1", "S0/1", "S0/2"]] == ["written"] * 3
+    assert status["maps/S1/9.png"] == status["maps/S0/9.png"] == "no result"
+    assert (cfg.postprocess_dir / "maps" / "S0" / "1.png").exists()
+    single = swan.load_config(project.file, {"variants": {}, "postprocess": {"maps": {"cases": ["1"]}}})
+    assert swan.map_cases(single) == ["1"]                                # without variants, as before
