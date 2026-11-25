@@ -292,6 +292,54 @@ class SwanConfig:
         return True
 
 
+#: Project template: the four blocks of the workflow, with every option commented (an idealised beach as it comes).
+TEMPLATE = Path(__file__).with_name("swan_template.yaml")
+
+#: Inputs of the template project written by :func:`new_project`: sea states and output points (a cross-shore
+#: profile at 20, 10, 5 and 2 m depth over the bathymetry of :func:`~environmentaltools.models.swan.planar_beach`).
+NEW_STATES = {"id": ["calm", "moderate", "storm"], "Hs": [1.0, 2.5, 4.0], "Tp": [7.0, 10.0, 12.0],
+              "DirM": [180.0, 200.0, 165.0], "Vv": [0.0, 10.0, 15.0], "DirV": [180.0, 200.0, 170.0]}
+NEW_POINTS = {"name": ["P20", "P10", "P05", "P02"], "x": [15000.0] * 4, "y": [4000.0, 6000.0, 7000.0, 7600.0]}
+
+
+def new_project(folder, overwrite=False, verbose=True):
+    """Create a SWAN project: ``folder/swan.yaml`` (:data:`TEMPLATE`) and its inputs in ``folder/inputs``.
+
+    The project file has the four blocks of the workflow (the model, the cases, the runs, the analysis) with every
+    option commented. As it comes it models an idealised straight beach and runs (``all``): ``inputs`` gets the
+    bathymetry (:func:`~environmentaltools.models.swan.planar_beach`), three sea states (``states.csv``) and four
+    output points along a cross-shore profile (``points.csv``). Then block 1 is replaced with the real coast and
+    the tables with the real states and points. Input files that already exist are kept.
+
+    Args:
+        folder (str | Path): Project folder (created if needed).
+        overwrite (bool): Replace an existing ``swan.yaml``.
+
+    Returns:
+        Path: The project file.
+    """
+    import pandas as pd
+
+    from .inputs import planar_beach
+
+    folder = Path(folder)
+    f = folder / "swan.yaml"
+    if f.exists() and not overwrite:
+        raise FileExistsError(f"{f} exists (overwrite=True to replace it)")
+    inputs = folder / "inputs"
+    inputs.mkdir(parents=True, exist_ok=True)
+    f.write_text(TEMPLATE.read_text(encoding="utf-8"), encoding="utf-8")
+    if not (inputs / "bathymetry.xyz").exists():
+        planar_beach(file_name=inputs / "bathymetry.xyz")
+    for name, table in (("states.csv", NEW_STATES), ("points.csv", NEW_POINTS)):
+        if not (inputs / name).exists():
+            pd.DataFrame(table).to_csv(inputs / name, index=False)
+    if verbose:
+        print(f"New SWAN project in {folder}: swan.yaml (edit it) and inputs/ (bathymetry, sea states, points).\n"
+              f"Run it: python -m environmentaltools.models.swan all {f}")
+    return f
+
+
 def load_config(source, overrides=None):
     """Load a SWAN project configuration (YAML file or dict) with optional overrides."""
     return SwanConfig(source, overrides)

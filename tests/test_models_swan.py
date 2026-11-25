@@ -294,4 +294,31 @@ def test_template_loads():
     """The project template (four blocks) is a valid project file."""
     cfg = swan.load_config(swan.TEMPLATE)
     assert list(cfg["grids"]) == ["outer", "inner"] and cfg["grids"]["inner"]["nested_in"] == "outer"
-    assert cfg["states"]["file"] == "states.csv" and cfg["postprocess"]["maps"]["cases"] == []
+    assert cfg["states"]["file"] == "inputs/states.csv" and cfg["postprocess"]["maps"]["cases"] == ["storm"]
+
+
+def test_planar_beach(tmp_path):
+    xyz = swan.planar_beach(length=1000, width=800, offshore_depth=20, spacing=100, file_name=tmp_path / "b.xyz")
+    assert len(xyz) == 11 * 10 and xyz.depth.max() == 20 and xyz.depth.min() < 0       # reaches beyond the coast
+    assert np.isclose(xyz.loc[xyz.y == 400, "depth"], 10).all()
+    assert np.loadtxt(tmp_path / "b.xyz").shape == (110, 3)
+
+
+def test_new_project(tmp_path):
+    """new: a project that runs as it comes (checked with SWAN 41.51; here up to prepare)."""
+    from environmentaltools.models.swan.__main__ import main
+
+    main(["new", str(tmp_path / "p")])
+    f = tmp_path / "p" / "swan.yaml"
+    assert f.read_text() == swan.TEMPLATE.read_text()
+    assert {x.name for x in (tmp_path / "p" / "inputs").iterdir()} == {"bathymetry.xyz", "states.csv", "points.csv"}
+    cfg = swan.load_config(f)
+    grids = cfg.grids()
+    assert np.nanmax(grids["outer"].depth) == pytest.approx(40) and np.nanmin(grids["inner"].depth) == pytest.approx(0, abs=1e-6)
+    man = swan.prepare(cfg, verbose=False)
+    assert sorted(man.case) == ["calm", "moderate", "storm"]
+    with pytest.raises(SystemExit):                       # an existing project is not replaced
+        main(["new", str(tmp_path / "p")])
+    (tmp_path / "p" / "inputs" / "states.csv").write_text("id,Hs,Tp,DirM\nmine,1,8,180\n")
+    swan.new_project(tmp_path / "p", overwrite=True, verbose=False)
+    assert "mine" in (tmp_path / "p" / "inputs" / "states.csv").read_text()   # inputs that exist are kept

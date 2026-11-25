@@ -1,6 +1,7 @@
 """Command line of the SWAN workflow: ``python -m environmentaltools.models.swan <step> swan.yaml``.
 
 Steps (block 1 of the project file, the model, is written into every case by prepare):
+    new           create a project: <folder>/swan.yaml (four blocks, an idealised beach that runs) and inputs/
     prepare       2. the cases: create or update them (sea states × variants) and the overview to review them
     run           3. the runs: SWAN in the cases without result (only the active variants; --variant NAME,
                   --case NAME, --filter TEXT for some; --again to repeat)
@@ -12,20 +13,27 @@ Steps (block 1 of the project file, the model, is written into every case by pre
 import argparse
 import sys
 
-from . import load_config, postprocess, prepare, run
+from . import load_config, new_project, postprocess, prepare, run
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="python -m environmentaltools.models.swan", description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("step", choices=["prepare", "run", "postprocess", "all"])
-    parser.add_argument("project", help="project file (swan.yaml)")
+    parser.add_argument("step", choices=["new", "prepare", "run", "postprocess", "all"])
+    parser.add_argument("project", help="project file (swan.yaml); for 'new', the folder of the new project")
     parser.add_argument("--case", action="append", help="only this case (can be repeated)")
     parser.add_argument("--variant", action="append", help="only the cases of this variant (can be repeated)")
     parser.add_argument("--filter", help="only the cases whose name contains this text")
     parser.add_argument("--threads", type=int, help="OpenMP threads of SWAN")
     parser.add_argument("--again", action="store_true", help="repeat finished cases (run) or everything (postprocess)")
     args = parser.parse_args(argv)
+
+    if args.step == "new":
+        try:
+            new_project(args.project)
+        except FileExistsError as exc:
+            sys.exit(str(exc))
+        return
 
     import matplotlib
 

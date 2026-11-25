@@ -9,6 +9,10 @@
 #                                                                        maps of chosen cases
 #   python -m environmentaltools.models.swan all swan.yaml           the three in a row
 #
+# As it comes, it models an idealised straight beach and runs: start with
+#   python -m environmentaltools.models.swan new <folder>            swan.yaml + inputs/ (bathymetry, states, points)
+# and run 'all'. Then replace block 1 with your coast and the tables of inputs/ with your sea states and points.
+#
 # Block 1 (the model: grids, physics, outputs) has no step of its own: prepare writes it into every case. Before
 # writing the boundaries, swan.inspect_grids("swan.yaml", points=..., file_name=..., table_file=...) draws the grids
 # and lists the stretches of water along their sides (side, segment_ij, depths): the open-sea boundary is usually the
@@ -18,31 +22,38 @@
 
 
 # --- 1. THE MODEL: grids, boundaries, physics, numerics and outputs, the same in every case --------------------------
-project: my_project            # PROJECT name in SWAN (≤ 16 characters)
+project: ideal_beach           # PROJECT name in SWAN (≤ 16 characters)
 
 # Grids in any order; a nested grid gives `nested_in` and is forced by the 2-D spectra of its parent
 # along its whole perimeter (as Delft3D-WAVE does). A non-nested grid needs `boundaries`.
+# As it comes: an idealised straight beach (inputs/bathymetry.xyz, written by `new` with swan.planar_beach: the coast
+# along x at y = 8 km, 40 m deep at y = 0). The outer grid is forced along its offshore side only; its lateral sides
+# are not, and the shadow they cast (a wedge of the wave direction ± ~30°) has to stay away from the inner grid and the
+# points: hence an outer grid much wider than the inner one.
 grids:
   outer:
-    grd: grids/outer.grd       # Delft3D/RGFGRID curvilinear grid …
-    dep: grids/outer.dep       # … and depth (positive downwards)
+    regular: {xp: 0, yp: 0, alp: 0, dx: 250, dy: 250, nx: 121, ny: 33}   # origin, rotation (deg ccw from East),
+                               # spacing (m) and number of nodes along x and y
+    bathymetry: {file: inputs/bathymetry.xyz, columns: [0, 1, 2], positive_down: true, method: linear}
+                               # xyz points interpolated onto the nodes
     boundaries:
-      - segment_ij: [81, 0, 81, 192]          # i1 j1 i2 j2 (SWAN ix, iy = grid i, j)
-      # - side: S                             # or a whole side: N, NW, W, SW, S, SE, E, NE (ccw: true)
+      - side: S                               # a whole side: N, NW, W, SW, S, SE, E, NE (ccw: true)
+      # - segment_ij: [81, 0, 81, 192]        # or i1 j1 i2 j2 (SWAN ix, iy = grid i, j)
       # - segment_xy: [[x1, y1], [x2, y2]]
       #   variable:                           # optional along-boundary variation relative to the state:
       #     - {s: 0, hs: 0.78, dir: 19}       #   s = distance (m) from the first point; hs/tp factors; dir offset (deg)
       #     - {s: 36747, hs: 1.0}
   inner:
-    grd: grids/inner.grd
-    dep: grids/inner.dep       # or, without .dep, interpolate an xyz file onto the nodes:
-    # bathymetry: {file: bathy.xyz, columns: [0, 1, 2], positive_down: true, method: linear}
+    regular: {xp: 13000, yp: 3000, alp: 0, dx: 50, dy: 50, nx: 81, ny: 101}
+    bathymetry: {file: inputs/bathymetry.xyz}
     nested_in: outer
-  # regular grid example:
-  # local:
-  #   regular: {xp: 550000, yp: 4060000, alp: 0, dx: 50, dy: 50, nx: 201, ny: 151}
-  #   bathymetry: {file: bathy.xyz, columns: [0, 1, 2], positive_down: true, method: linear}
-  #   nested_in: inner
+  # A real coast: curvilinear grids from Delft3D/RGFGRID with their depth (positive downwards), e.g.
+  # outer:
+  #   grd: grids/outer.grd
+  #   dep: grids/outer.dep     # or, without .dep, bathymetry: {file: ...} interpolated onto the nodes
+  #   boundaries:
+  #     - segment_ij: [81, 0, 81, 192]
+  # inner: {grd: grids/inner.grd, dep: grids/inner.dep, nested_in: outer}
 
 spectral_grid: {ndir: 36, fmin: 0.05, fmax: 1.0, msc: 24}     # msc intervals → msc + 1 frequencies
 set: {level: 0.0, nor: 90.0, depmin: 0.05, maxmes: 1000, maxerr: 2, grav: 9.81, rho: 1025.0, inrhog: 1,
@@ -62,7 +73,7 @@ numerics:
   accur: NUM ACCUR 0.02 0.02 0.02 97.0 50
 
 outputs:
-  points: points.csv           # CSV with columns name, x, y (grid coordinates); output in every grid
+  points: inputs/points.csv    # CSV with columns name, x, y (grid coordinates); output in every grid
   point_quantities: [XP, YP, DEPTH, HSIGN, TPS, DIR, DSPR, WIND]
   point_spectra: false         # 2-D spectra at the points (spec_<grid>.sp2)
   maps:                        # optional maps per grid (whole grid or subgrid ix1 ix2 iy1 iy2)
@@ -79,7 +90,7 @@ outputs:
 
 # Sea states (one case per state and variant). Directions are nautical (coming from).
 states:
-  file: states.csv             # CSV or Excel
+  file: inputs/states.csv      # CSV or Excel
   id: id                       # id column (null → row index)
   columns: {Hs: Hs, Tp: Tp, Dir: DirM, Vv: Vv, DirV: DirV, spreading: null, level: null}
   min_wind: 0.01               # wind speeds below this are raised to it (SWAN 41.51 fails with 0 m/s)
@@ -114,5 +125,6 @@ archive_dir: null              # local folder for heavy outputs not copied to re
 postprocess_dir: postprocess   # points.xlsx, convergence.xlsx and maps/<case>.png
 postprocess:
   maps:                        # figures of the saved maps (outputs: maps) of these cases → postprocess_dir/maps/<case>.png
-    cases: []                  # e.g. [caso_001, caso_253]; maps with store: archive are only on the computing machine
+    cases: [storm]             # e.g. [caso_001, caso_253]; maps with store: archive are only on the computing
+                               # machine
     quantity: null             # hs, tps, dir… (null → the first saved quantity)

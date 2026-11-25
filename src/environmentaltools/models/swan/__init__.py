@@ -31,10 +31,8 @@ The results can also be read directly (``read_points``, ``summary``, ``read_map`
 See ``swan_template.yaml`` in this folder for every option.
 """
 
-from pathlib import Path
-
-from .config import DEFAULTS, SwanConfig, deep_merge, load_config, read_variants_table
-from .inputs import build_input, write_grid_files, write_nest_points
+from .config import DEFAULTS, TEMPLATE, SwanConfig, deep_merge, load_config, new_project, read_variants_table
+from .inputs import build_input, planar_beach, write_grid_files, write_nest_points
 from .cases import boundary_distances, case_names, load_states, prepare, write_overview
 from .run import run, swan_executable
 from .read import (quantity_columns, read_map, read_points, read_print, read_spectra, read_spectra_case,
@@ -43,11 +41,9 @@ from .read import (quantity_columns, read_map, read_points, read_print, read_spe
 from .plot import inspect_grids, plot_case_maps, plot_grids, plot_map, plot_wave_field
 from .postprocess import postprocess
 
-TEMPLATE = Path(__file__).with_name("swan_template.yaml")
-
 __all__ = [
-    "DEFAULTS", "SwanConfig", "deep_merge", "load_config", "read_variants_table", "TEMPLATE",
-    "build_input", "write_grid_files", "write_nest_points",
+    "DEFAULTS", "SwanConfig", "deep_merge", "load_config", "new_project", "read_variants_table", "TEMPLATE",
+    "build_input", "planar_beach", "write_grid_files", "write_nest_points",
     "boundary_distances", "case_names", "load_states", "prepare", "write_overview", "postprocess",
     "run", "swan_executable",
     "quantity_columns", "read_map", "read_points", "read_print", "read_spectra", "read_spectra_case", "spectrum_parameters",

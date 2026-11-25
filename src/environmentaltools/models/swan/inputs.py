@@ -55,6 +55,35 @@ def write_points(points, folder):
     return name
 
 
+def planar_beach(length=30000.0, width=8000.0, offshore_depth=40.0, spacing=100.0, file_name=None):
+    """Bathymetry of an idealised straight beach with a constant slope, as xyz points.
+
+    The coast runs along the x axis at ``y = width`` (depth 0) and the depth grows linearly towards
+    ``y = 0`` (``offshore_depth``). The points reach 10 % of ``width`` beyond the coast (land, negative
+    depths), so that any grid inside ``0 ≤ x ≤ length``, ``0 ≤ y ≤ width`` can interpolate them
+    (``bathymetry: {file: ...}`` of a grid). The project of :func:`new_project` uses it.
+
+    Args:
+        length (float): Alongshore length (m).
+        width (float): Distance from the offshore edge (``y = 0``) to the coast (m).
+        offshore_depth (float): Depth at ``y = 0`` (m, positive downwards).
+        spacing (float): Distance between points (m).
+        file_name (str | Path | None): Write the points here (``x y depth``, positive downwards, no header).
+
+    Returns:
+        pd.DataFrame: Columns ``x``, ``y``, ``depth``.
+    """
+    import pandas as pd
+
+    x = np.arange(np.ceil(length / spacing - 1e-9) + 1) * spacing                # covers length, every spacing
+    y = np.arange(np.ceil(1.1 * width / spacing - 1e-9) + 1) * spacing
+    xx, yy = np.meshgrid(x, y)
+    xyz = pd.DataFrame({"x": xx.ravel(), "y": yy.ravel(), "depth": offshore_depth * (1 - yy.ravel() / width)})
+    if file_name is not None:
+        np.savetxt(file_name, xyz.to_numpy(), fmt="%.1f %.1f %.3f")
+    return xyz
+
+
 # ------------------------------------------------------------ command file
 def _f(v, nd=2):
     return f"{v:.{nd}f}"
