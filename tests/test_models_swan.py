@@ -225,6 +225,20 @@ def test_executable_resolution(project, tmp_path, monkeypatch):
         swan.swan_executable(swan.load_config(project.file, {"executable": str(tmp_path / "missing")}))
 
 
+def test_executable_for_another_system(project, tmp_path, monkeypatch):
+    """An executable that the system cannot start (e.g. a Linux build on macOS) fails the case, not the call."""
+    monkeypatch.delenv("SWAN_EXE", raising=False)
+    exe = tmp_path / "linux_swan"
+    exe.write_bytes(b"\x7fELF not for this system")
+    exe.chmod(0o755)
+    cfg = swan.load_config(project.file, {"executable": str(exe), "variants": {}})
+    swan.prepare(cfg, verbose=False)
+    log = swan.run(cfg, verbose=False)
+    assert list(log["case"]) == ["1"] and not log["ok"].any()            # the first case failed: the batch stops
+    assert log["error"].str.contains("could not be started").all()
+    assert (cfg.results_dir / "run_log.csv").exists() and not (cfg.results_dir / "1" / "done.json").exists()
+
+
 def test_boundary_stretches_and_inspect_grids(project, tmp_path):
     """Stretches of water along the grid sides, from a project file still without boundaries."""
     from environmentaltools.models.common import Grid

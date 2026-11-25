@@ -41,6 +41,8 @@ def run(cfg, filter=None, cases=None, threads=None, force=False, variants=None, 
     disk), run every grid in order (``INPUT_<k>_<grid>`` → ``INPUT``; ``PRINT`` →
     ``PRINT_<grid>``), stop if a grid fails, and copy the outputs (tables,
     spectra, PRINT, Errfile, screen logs, INPUT files) to ``results_dir/<case>``.
+    An executable that cannot be started (e.g. a build for another system) fails
+    the case like any other error; if the first case fails, the batch stops.
     Maps with ``store: archive`` are moved to ``archive_dir/<case>`` instead (heavy
     files kept only on the computing machine). With ``outputs: figures:``, a PNG of
     every saved map is drawn on the computing machine and copied to the results.
@@ -96,7 +98,13 @@ def run(cfg, filter=None, cases=None, threads=None, force=False, variants=None, 
             for f in ("PRINT", "Errfile", "norm_end"):
                 (wd / f).unlink(missing_ok=True)
             t0 = time.time()
-            rc = run_process(exe, wd, env, wd / f"screen_{g}.log", timeout)
+            try:
+                rc = run_process(exe, wd, env, wd / f"screen_{g}.log", timeout)
+            except OSError as exc:   # e.g. "Exec format error": a build for another system (a Linux build on macOS)
+                row["error"] = (f"SWAN could not be started ({exc.strerror}): {exe}. Is it built for this computer? "
+                                "Give one executable per computer (a list) or set SWAN_EXE")
+                ok = False
+                break
             row[f"min_{g}"] = round((time.time() - t0) / 60, 2)
             row[f"rc_{g}"] = describe_return_code(rc)
             for f in ("PRINT", "Errfile"):
