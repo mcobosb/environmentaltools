@@ -63,6 +63,7 @@ def test_prepare_writes_cases(project):
     assert "WIND 0.01 260.00" in s1                       # min_wind
     assert "SPEC 'NEST1' SPEC2D ABS 'nest_inner.sp2'" in s1
     assert "WCAP KOMEN delta=0" in s1 and "SETUP" in s1
+    assert s1.endswith("\nCOMPUTE\nSTOP\n")               # without STATIONARY (an error with a gfortran build)
     s0 = (root / "S0" / "1" / "INPUT_1_outer").read_text()
     assert "WCAP KOMEN delta=1" in s0 and "SETUP" not in s0
     inner = (root / "S1" / "2" / "INPUT_2_inner").read_text()

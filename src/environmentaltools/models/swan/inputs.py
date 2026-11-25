@@ -170,7 +170,8 @@ def build_input(cfg, grid, state, files, children=(), points=False, project_nr="
             frame = "MAP"
         out.append(f"TABLE '{frame}' NOHEAD 'map_{grid.name}.tab' " + " ".join(m["quantities"]))
     out += ["$*************************** COMPUTE ****************************",
-            "COMPUTE STATIONARY", "STOP", ""]
+            "COMPUTE", "STOP", ""]      # not COMPUTE STATIONARY: in stationary mode SWAN reads that keyword only
+                                        # with some compilers (a gfortran build takes it as a new command: error)
     return "\n".join(out)
 
 
