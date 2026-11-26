@@ -561,8 +561,14 @@ def plot_geometry(cs, along, dem=None, examples=4, top_level=None, file_name=Non
     xs = along["x"].to_numpy()
     top = (cs["z"] + cs["eta"]).max() if top_level is None else top_level
     km = distance_to_mouth(xs)
-    fig = plt.figure(figsize=(13, 9))
-    gs = fig.add_gridspec(3, examples, height_ratios=[2.2, 1, 1])
+    # plan view at true scale: its height follows the shape of the channel (between 1.5 and 6 inches)
+    w = max(abs(cs["xl"]).max(), abs(cs["xr"]).max())
+    pad = w + 0.02 * max(np.ptp(along["xutm"]), np.ptp(along["yutm"]), 1.0)
+    xlim = np.array([along["xutm"].min() - pad, along["xutm"].max() + pad])
+    ylim = np.array([along["yutm"].min() - pad, along["yutm"].max() + pad])
+    plan_h = float(np.clip(11.5 * np.ptp(ylim) / np.ptp(xlim), 1.5, 6.0))
+    fig = plt.figure(figsize=(13, plan_h + 5.6))
+    gs = fig.add_gridspec(3, examples, height_ratios=[plan_h, 2.2, 2.2])
     ax = fig.add_subplot(gs[0, :])
     if dem is not None and not _is_xyz(dem):
         import rasterio
@@ -583,11 +589,10 @@ def plot_geometry(cs, along, dem=None, examples=4, top_level=None, file_name=Non
     ax.plot(along["xutm"], along["yutm"], color="#1a1a1a", lw=1.0)
     ax.annotate("upstream", (along["xutm"].iloc[0], along["yutm"].iloc[0]), fontsize=8)
     ax.annotate("mouth", (along["xutm"].iloc[-1], along["yutm"].iloc[-1]), fontsize=8)
-    pad = 0.05 * max(np.ptp(along["xutm"]), np.ptp(along["yutm"]), 1.0)
-    w = max(abs(cs["xl"]).max(), abs(cs["xr"]).max())
-    ax.set_xlim(along["xutm"].min() - w - pad, along["xutm"].max() + w + pad)
-    ax.set_ylim(along["yutm"].min() - w - pad, along["yutm"].max() + w + pad)
-    ax.set_aspect("equal")
+    ax.set_xlim(*xlim)
+    ax.set_ylim(*ylim)
+    ax.set_aspect("auto")                             # imshow set it equal: the true scale is set after the layout
+    ax.ticklabel_format(useOffset=False, style="plain")   # whole coordinates, without '1e6'
     ax.set_title(f"Sections: wet line at {top:g} m", loc="left")
 
     ax1 = fig.add_subplot(gs[1, :])
@@ -607,6 +612,16 @@ def plot_geometry(cs, along, dem=None, examples=4, top_level=None, file_name=Non
         axk.set_title(f"km {km[i]:.2f}", loc="left", fontsize=9)
         axk.set_xlabel("m from the axis (left < 0)", fontsize=8)
     fig.tight_layout()
+    # plan view at true scale filling its panel: the limits are widened to the shape of the panel once laid out
+    pos = ax.get_position(original=True)
+    ratio = (pos.height * fig.get_figheight()) / (pos.width * fig.get_figwidth())
+    if np.ptp(ylim) < ratio * np.ptp(xlim):
+        ylim = ylim.mean() + np.array([-0.5, 0.5]) * ratio * np.ptp(xlim)
+    else:
+        xlim = xlim.mean() + np.array([-0.5, 0.5]) * np.ptp(ylim) / ratio
+    ax.set_xlim(*xlim)
+    ax.set_ylim(*ylim)
+    ax.set_aspect("equal")
     if file_name is not None:
         fig.savefig(file_name, dpi=150)
     return fig
