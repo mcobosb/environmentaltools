@@ -540,6 +540,19 @@ def prismatic_geometry(length=None, dx=None, bottom_width=None, side_slope=0.0, 
     return _finish(cs, sections, top_level, check_level, nmann, kh, out_dir, verbose)
 
 
+def _channel_colours(bed, top):
+    """Colours of the DEM in :func:`plot_geometry`: from the lowest bed to the top level (higher ground saturates),
+    blues below 0 m (the datum of the tide) and greens to browns above it."""
+    import matplotlib.pyplot as plt
+    from matplotlib.colors import ListedColormap, TwoSlopeNorm
+
+    if not bed < 0 < top:
+        return {"cmap": "terrain", "vmin": bed, "vmax": top}
+    water = plt.get_cmap("Blues_r")(np.linspace(0.0, 0.75, 128))
+    land = plt.get_cmap("gist_earth")(np.linspace(0.45, 0.85, 128))
+    return {"cmap": ListedColormap(np.vstack([water, land])), "norm": TwoSlopeNorm(0.0, bed, top)}
+
+
 def plot_geometry(cs, along, dem=None, examples=4, top_level=None, file_name=None):
     """Plan view of the sections (wet line at the top level, over the DEM), bed and width along the channel and a few
     sections as BARRIER sees them (banks ``xl``, ``xr`` at each level).
@@ -547,7 +560,9 @@ def plot_geometry(cs, along, dem=None, examples=4, top_level=None, file_name=Non
     Args:
         cs (pd.DataFrame): Cross-section tables.
         along (pd.DataFrame): Along-channel data (``x``, ``xutm``, ``yutm``, ``AngMd``, ``AngMi``).
-        dem (str | Path | None): Raster drawn below the plan view.
+        dem (str | Path | None): Raster drawn below the plan view, with the colours from the lowest bed to
+            ``top_level`` (higher ground saturates): blues below 0 m (the datum of the tide), greens and browns
+            above, so that the channel and its banks stand out.
         examples (int): Number of example sections (evenly spaced from the upstream boundary to the mouth).
         top_level (float | None): Level of the wet lines and widths; ``None``: the top of the tables.
         file_name (str | Path | None): Save the figure.
@@ -579,8 +594,9 @@ def plot_geometry(cs, along, dem=None, examples=4, top_level=None, file_name=Non
             img = src.read(1, out_shape=(src.height // f, src.width // f), resampling=Resampling.average,
                            masked=True)
             b = src.bounds
-        im = ax.imshow(img, extent=(b.left, b.right, b.bottom, b.top), cmap="terrain", origin="upper")
-        fig.colorbar(im, ax=ax, label="DEM (m)", shrink=0.8)
+        im = ax.imshow(img, extent=(b.left, b.right, b.bottom, b.top), origin="upper",
+                       **_channel_colours(float(cs["z"].min()), float(top)))
+        fig.colorbar(im, ax=ax, label="DEM (m)", shrink=0.8, extend="both")
     for _, sec in along.iterrows():
         t = tables[sec["x"]]
         xl, xr = _value_at(t, top, "xl"), _value_at(t, top, "xr")
