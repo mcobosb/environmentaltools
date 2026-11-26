@@ -3,15 +3,17 @@ BARRIER: user guide
 
 .. currentmodule:: environmentaltools.models.barrier
 
-This page explains how to set up, run and analyse BARRIER with
-``environmentaltools.models.barrier``. After the installation and a quick
-start, it follows the four blocks of the workflow, in the order of the work:
-the model (the base case), the cases, the runs and the analysis. The reference
+This page takes you from nothing to the results of BARRIER for your channel,
+in twelve steps, in the order of the work: install the model, check that it
+runs, prepare your data, build the model, define the cases, run them and
+analyse them. Every step says what you need, what you do, what you get and how
+to check it before going on. The annexes at the end hold the details: the
+BARRIER files, the outputs, the parameters, the common problems. The reference
 of every function is in :doc:`../models` (section *BARRIER*).
 
 .. contents:: On this page
    :local:
-   :depth: 2
+   :depth: 1
 
 
 What it does and limitations
@@ -39,9 +41,8 @@ Limitations:
   discharges (lateral inflows).
 - **Geometry from tables.** The channel is what ``cross-sections.csv`` and
   ``along_channel_data.csv`` say: one table of area, width and perimeter
-  against the level per section, built from a DEM and a channel axis (see
-  `Geometry from a DEM and an axis`_) or for an idealised channel (see
-  `Idealised channel`_).
+  against the level per section, built from a DEM and a channel axis or for an
+  idealised channel.
 - **The section average hides processes** that need to be parameterised: salt
   intrusion depends on the longitudinal dispersion ``Kh``, which is a
   calibration parameter, not a result.
@@ -54,16 +55,79 @@ Conventions used everywhere in the module:
   mouth. Points, stations and figures use ``km``.
 
 
-Executable and installation
----------------------------
+The steps at a glance
+---------------------
 
-**The Python side.** The module is part of ``environmentaltools`` and needs
-nothing beyond its base dependencies (``numpy``, ``pandas``, ``xarray``,
-``netCDF4``, ``matplotlib``, ``scipy``, ``openpyxl``, ``pyyaml``).
+.. list-table::
+   :header-rows: 1
+   :widths: 6 34 30 30
 
-**BARRIER.** It is compiled from its repository with CMake. It needs a C++20
-compiler, ``netcdf`` and ``yaml-cpp`` (found with ``pkg-config``) and,
-optionally, OpenMP::
+   * - Step
+     - What you do
+     - How
+     - What you check
+   * - 1
+     - `Step 1. Compile BARRIER`_
+     - CMake, once per computer
+     - ``build/barrier`` exists
+   * - 2
+     - `Step 2. Install environmentaltools and point it to BARRIER`_
+     - ``pip``; ``BARRIER_EXE``
+     - ``--help`` answers
+   * - 3
+     - `Step 3. Check the installation with the idealised channel`_
+     - ``new`` + ``all`` twice
+     - both cases ``done``, figures as described
+   * - 4
+     - `Step 4. Prepare your data`_ (outside the workflow)
+     - your own tools
+     - the checklist of each input
+   * - 5
+     - `Step 5. Create your project and describe the channel`_
+     - ``new``; section ``geometry`` of ``barrier.yaml``
+     - —
+   * - 6
+     - `Step 6. Build the geometry and check it`_
+     - ``base``
+     - ``geometry.png``, ``geometry_report.xlsx``
+   * - 7
+     - `Step 7. Set the simulation`_
+     - section ``simulation``; ``base``
+     - ``base_case/config.yaml``, the warnings
+   * - 8
+     - `Step 8. Define the cases`_
+     - ``prepare`` (creates ``cases.xlsx``); edit it
+     - one row per case
+   * - 9
+     - `Step 9. Prepare the cases and review them`_
+     - ``prepare``
+     - ``cases_overview.xlsx``, ``section_parameters.png``
+   * - 10
+     - `Step 10. Run the cases`_
+     - ``run``
+     - ``OK`` per case; ``barrier_console.txt`` if not
+   * - 11
+     - `Step 11. Analyse the results`_
+     - block 4 of ``barrier.yaml``; ``postprocess``
+     - ``timeseries.xlsx`` and figures
+   * - 12
+     - `Step 12. Change something and run again`_
+     - the same steps, or ``all``
+     - only what changed is redone
+
+Every command of the steps is ``python -m environmentaltools.models.barrier
+<step> barrier.yaml``; the same steps are functions for Python (see
+`Annex F. The workflow from Python`_).
+
+
+Step 1. Compile BARRIER
+-----------------------
+
+:You need: a C++20 compiler, CMake, ``netcdf`` and ``yaml-cpp`` (found with
+   ``pkg-config``) and, optionally, OpenMP.
+:You get: the executable ``build/barrier``.
+
+Install the libraries and compile, once per computer::
 
     # macOS
     brew install cmake netcdf yaml-cpp libomp pkg-config
@@ -77,203 +141,249 @@ optionally, OpenMP::
     # the executable is build/barrier
 
 Use one build folder per computer: a binary built on WSL/Linux does not run on
-macOS and vice versa.
+macOS and vice versa (see `Annex D. Common problems`_, *Exec format error*).
 
-**Where the module looks for it** (:func:`barrier_executable`), in this order:
+:Check: ``build/barrier`` runs: with no arguments it prints its banner, the
+   error ``No configuration file detected`` and its usage (``barrier
+   <config_file>``).
 
-1. the environment variable ``BARRIER_EXE``;
-2. ``executable`` in the project file: a path, or a list of paths (one per
-   computer; the first that exists is used), e.g.
+
+Step 2. Install environmentaltools and point it to BARRIER
+----------------------------------------------------------
+
+:You need: Python ≥ 3.12 and the executable of step 1.
+:You get: the module ``environmentaltools.models.barrier``, which finds
+   BARRIER by itself.
+
+Install the package in an environment of its own (see :doc:`../installation`);
+the BARRIER module needs only the base dependencies::
+
+    conda create -n environmentaltools python=3.12
+    conda activate environmentaltools
+    pip install -e /path/to/environmentaltools        # a clone of the repository
+
+Then tell it where BARRIER is. The module looks for it
+(:func:`barrier_executable`) in this order:
+
+1. the environment variable ``BARRIER_EXE``
+   (``export BARRIER_EXE=/path/to/Barrier/build/barrier``, e.g. in your
+   ``~/.zshrc``);
+2. ``executable`` in the project file: a path, or a list of paths, one per
+   computer (the first that exists is used), e.g.
    ``executable: [/Users/me/Barrier/build-mac/barrier, /home/me/Barrier/build/barrier]``;
 3. ``barrier`` on the ``PATH``.
 
-Several builds (e.g. two numerical schemes) can coexist in one project:
-``executables: {maccormack: [...], conservative: [...]}`` and a column
-``executable`` in the cases table with the name to use in each case. Those cases
-ignore ``BARRIER_EXE``.
-
-BARRIER is called as ``barrier /path/to/case/config.yaml`` and writes its output
-in the folder it is run from; :func:`run_case` takes care of that.
+:Check: ``python -m environmentaltools.models.barrier --help`` lists the steps
+   (``new``, ``base``, ``prepare``, ``run``, ``postprocess``, ``all``).
 
 
-Quick start
------------
+Step 3. Check the installation with the idealised channel
+---------------------------------------------------------
 
-With BARRIER installed (``BARRIER_EXE`` set, see above), a new project runs as
-it comes:
+:You need: steps 1 and 2.
+:You get: a project that runs as it comes, to see the whole workflow before
+   using your data. If something fails later, you will know it is the data, not
+   the installation.
+
+.. code-block:: bash
+
+   python -m environmentaltools.models.barrier new barrier_demo
+   python -m environmentaltools.models.barrier all barrier_demo/barrier.yaml
+   python -m environmentaltools.models.barrier all barrier_demo/barrier.yaml
+
+- ``new`` (:func:`new_project`) writes ``barrier_demo/barrier.yaml``, the
+  project file, and the empty folder ``inputs/`` for your data. The project
+  models a rectangular channel 20 km long, 300 m wide, bed at −5 m, Manning
+  n = 0.025, from 1 to 15 January 2020, with a tide of 1 m at the mouth,
+  50 m³/s from upstream and sea water of 36 psu.
+- The **first** ``all`` writes the base case (``base_case/``,
+  ``base_report/``), creates ``cases.xlsx`` with two example cases
+  (``reference`` and ``manning_x1.1``) and stops, so that you can review the
+  table.
+- The **second** ``all`` prepares the cases (``cases/``), runs them
+  (``results/``) and analyses them (``postprocess/``). A few seconds.
+
+:Check: the screen ends with both cases ``done``, and:
+
+   - ``postprocess/reference/timeseries_eta.png``: a tide of ±1.00 m at the
+     mouth that grows slightly upstream (−1.10 to +1.21 m at km 19);
+   - ``postprocess/reference/along_channel_S.png``: the salt enters and settles
+     in about 5 days; at the end the tidal-mean salinity is above 1 psu up to
+     km 14 and above 10 psu up to km 7.5.
+
+The project file ``barrier.yaml`` is the only file you edit from now on.
+Every option is explained in the file itself, in four blocks in the order of
+the work: **1 the model** (the base case: sections ``geometry`` and
+``simulation``), **2 the cases**, **3 the runs** and **4 the analysis**. The
+next steps fill them for your channel.
+
+
+Step 4. Prepare your data
+-------------------------
+
+:You need: the data of your channel.
+:You get: the input files of the model, in ``inputs/`` of your project (step 5).
+
+This step is done **outside the workflow** and is the only one that depends on
+your site: the workflow takes the inputs below as they are, so they must meet
+their checklist. Each project prepares them with its own scripts (and, where
+they help, other modules of ``environmentaltools``) and keeps those scripts
+with the project.
+
+**The DEM (topography and bathymetry together).** The section tables are taken
+from it. Checklist:
+
+- **one file**: a raster (GeoTIFF, VRT, ASCII grid…: the nearest cell is used,
+  its nodata counts as a gap) or xyz points (``.xyz``/``.csv``/``.txt`` with
+  ``x``, ``y``, ``z``: linear interpolation on their triangulation). A VRT
+  that assembles several tiles counts as one file;
+- **horizontal coordinates in metres**, the same as the channel axis;
+- **heights in the vertical datum of the tide at the mouth**: BARRIER starts
+  with the water at 0 m of that datum;
+- **the bed under the water**: a LiDAR survey alone gives the water surface,
+  not the bed;
+- **covers the channel and both banks along the whole axis**, up to above the
+  highest water you expect (``top_level`` of step 5) and as far from the axis
+  as ``half_width``;
+- **no gaps inside the channel**: a gap ends the profile there.
+
+When the DEM comes from several sources (e.g. LiDAR above the water, a
+bathymetric survey and a nautical chart below it), combining them is part of
+this step: bring them to the same coordinates and datum, decide which one
+rules where and how they join, and save the result as one file. Those choices
+depend on each site and belong to the project, not to the workflow.
+
+**The channel axis.** The line along which the sections are drawn. Checklist:
+
+- a line (shapefile, GeoJSON, GeoPackage…) or a csv of points (columns ``x``,
+  ``y``), read with :func:`read_axis`;
+- in the coordinates of the DEM;
+- drawn **from the upstream boundary to the mouth** (the first point is the
+  upstream end);
+- **inside the channel** along its whole length: BARRIER places the banks at
+  ``|xl|`` and ``|xr|`` from it;
+- smooth bends: the sections are normal to the axis smoothed with
+  ``axis_smooth`` (step 5), and they must not cross each other in bends.
+
+**The level at the mouth** (downstream boundary). A csv of two columns: time
+(dates, or seconds since the start of the run) and level (m), read with
+:func:`read_series`. Checklist:
+
+- in the same vertical datum as the DEM;
+- covering the whole run, spin-up included (step 7);
+- a step of minutes to an hour.
+
+Sources: a tide gauge; a harmonic prediction
+(:func:`environmentaltools.spectral.harmonic_analysis <environmentaltools.spectral.analysis.harmonic_analysis>` +
+:func:`environmentaltools.spectral.reconstruct_tidal_level <environmentaltools.spectral.analysis.reconstruct_tidal_level>`);
+a global tide model
+(:func:`environmentaltools.spectral.tidal_reconstruction_from_models <environmentaltools.spectral.analysis.tidal_reconstruction_from_models>`;
+check its units and datum). Without data, a synthetic tide is written by the
+workflow (step 7).
+
+**The river discharge** (upstream boundary). A csv of two columns: time and
+discharge (m³/s), covering the whole run; or a constant. Sources: gauging
+stations, dam releases.
+
+**The sea salinity** (psu), one value, e.g. from a buoy or Copernicus Marine
+(:doc:`environmentaltools.download <../download>`). Not needed to study only
+the levels.
+
+**Optional.** Tributaries (hydrographs with their UTM position, written with
+:func:`write_tributaries`); the points where you want series, e.g. the gauges
+(a table with a name and the ``km`` to the mouth, step 11).
+
+:Check: each input meets its checklist. The DEM and the axis are checked
+   again, in practice, by the report of step 6.
+
+
+Step 5. Create your project and describe the channel
+----------------------------------------------------
+
+:You need: the DEM and the axis of step 4.
+:You get: the section ``geometry`` of ``barrier.yaml`` filled for your channel.
+
+Create the project and copy your files into ``inputs/``:
 
 .. code-block:: bash
 
    python -m environmentaltools.models.barrier new my_estuary
-   python -m environmentaltools.models.barrier all my_estuary/barrier.yaml   # base case + cases.xlsx
-   python -m environmentaltools.models.barrier all my_estuary/barrier.yaml   # runs the example cases
+   cp dem.tif axis.shp axis.shx axis.dbf axis.prj tide.csv discharge.csv my_estuary/inputs/
 
-``new`` (:func:`new_project`) creates ``my_estuary/barrier.yaml`` and
-``my_estuary/inputs/``. The project file is the only file to edit; it has four
-blocks, in the order of the work:
+In ``my_estuary/barrier.yaml``, replace the idealised channel of the section
+``geometry`` with yours (the arguments of :func:`build_geometry`; paths
+relative to the project file):
 
-1. **The model**: the base case, from the sections ``geometry`` (the channel)
-   and ``simulation`` (period, tide, discharge, salinity). As it comes, an
-   idealised channel 20 km long with a synthetic tide.
-2. **The cases**: the base case with changes, one row per case in
-   ``cases.xlsx`` (created by the first ``all`` with two examples).
-3. **The runs**: the BARRIER executable and where the results go.
-4. **The analysis**: points, reference case, figures.
+.. code-block:: yaml
 
-The first ``all`` writes the base case and creates ``cases.xlsx``; the second
-one runs the cases and leaves the series and figures in ``postprocess/``.
-Then replace block 1 with your channel: the DEM and the channel axis in
-``geometry`` (``type: dem``), the tide and discharge files in ``simulation``
-(all in ``inputs/``). The sections below explain each block.
+   geometry:
+     type: dem
+     dem: inputs/dem.tif
+     axis: inputs/axis.shp
+     dx: 200             # distance between sections along the axis (m)
+     half_width: 2000    # profile length on each side of the axis (m): beyond the banks at top_level
+     top_level: 5        # highest level of the tables (m): above the highest water expected
+     check_level: 2      # level of the report and of the crossing check (m), e.g. the highest tide
+     smooth: 500         # smoothing of the tables along the channel (m); null: as taken from the DEM
+     nmann: 0.03         # Manning n of every section, to be calibrated (step 8)
 
-**The steps**, one per block, from Python or from the terminal. Every option of
-the project file is explained in the file itself (``barrier.TEMPLATE``)::
+Other options: ``axis_smooth`` (m, smoothing of the axis for the direction of
+the sections), ``level_step`` (vertical step of the tables, 0.05 m),
+``bed_half_width`` (search the bed only near the axis, e.g. to skip a deeper
+dock), ``downstream_copies`` (the last sections copied from the one before
+them), ``kh`` (dispersion of every section). Values that change along the
+channel take ``{points: [[km, value], ...], coordinate: km}``.
 
-    from environmentaltools.models import barrier
+**Without a DEM** (theoretical studies, sensitivity tests, a first model
+before the bathymetry is ready): ``type: prismatic`` and the arguments of
+:func:`prismatic_geometry`, as in step 3. Rectangular or trapezoidal sections
+with analytic tables (water depth ``h``, bottom width ``b``, side slope ``m``:
+``A = b h + m h²``, ``B = b + 2 m h``, ``P = b + 2 h √(1 + m²)``); width and
+bed can change along the channel, e.g. a convergent estuary:
 
-    project = barrier.load_project("barrier.yaml")
-    barrier.prepare_base(project)  # block 1, only with 'geometry' or 'simulation' sections
-    barrier.prepare(project)       # create/update the case folders + cases_overview.xlsx
-    barrier.run(project)           # run the cases without result
-    barrier.postprocess(project)   # series, figures, comparison with the reference
+.. code-block:: yaml
+
+   geometry:
+     type: prismatic
+     length: 60000
+     dx: 500
+     bottom_width: 3000
+     side_slope: 20
+     convergence_length: 20000      # width × exp(-d / 20 km) upstream
+     bed: {points: [[0, -8], [60, -3]], coordinate: km}
+     top_level: 4
+
+**With an existing base case** (a folder with BARRIER's ``config.yaml`` and the
+files it names, e.g. from a previous study): point ``base_case`` to it and set
+``geometry: null`` and ``simulation: null``; the workflow then uses it as it
+is. Check its cross-section tables once (they must grow with the level; see
+`Annex D. Common problems`_)::
+
+    cs = barrier.read_csv("base_case/cross-sections.csv")
+    if not barrier.check_cross_sections(cs).empty:
+        cs, n = barrier.fix_cross_sections(cs)
+        barrier.write_csv(cs, "base_case/cross-sections.csv")   # every digit is kept
+
+Then go on with step 8.
+
+
+Step 6. Build the geometry and check it
+---------------------------------------
+
+:You need: the section ``geometry`` of step 5.
+:You get: ``base_case/cross-sections.csv`` and
+   ``base_case/along_channel_data.csv`` (what BARRIER reads), and in
+   ``base_report/`` the figure ``geometry.png`` and the table
+   ``geometry_report.xlsx``.
 
 .. code-block:: bash
 
-   python -m environmentaltools.models.barrier base barrier.yaml [--again]
-   python -m environmentaltools.models.barrier prepare barrier.yaml
-   python -m environmentaltools.models.barrier run barrier.yaml [--case NAME] [--again]
-   python -m environmentaltools.models.barrier postprocess barrier.yaml
-   python -m environmentaltools.models.barrier all barrier.yaml
+   python -m environmentaltools.models.barrier base my_estuary/barrier.yaml
 
-Every step only does what is pending: change a row and the same calls create,
-run and postprocess that case again, leaving the rest untouched.
-
-
-Block 1: the model (base case)
-------------------------------
-
-Every case starts from the **base case**: a folder with BARRIER's
-``config.yaml`` and the files it names. It can be written by the workflow
-(step ``base``, from the sections ``geometry`` and ``simulation`` of the
-project file, see `From the project file`_) or brought from an existing model.
-
-Input files
-~~~~~~~~~~~
-
-A **case** is a folder with BARRIER's ``config.yaml`` and the files it names
-(paths relative to that folder). All tables are CSV, comma-separated, with a
-header line that starts with ``;`` (lines starting with ``;`` or ``#`` are
-comments). Read and write them with :func:`read_csv` and :func:`write_csv`.
-
-.. list-table::
-   :header-rows: 1
-   :widths: 24 40 36
-
-   * - File (key in ``config.yaml``)
-     - Content
-     - How to get it with the repository
-   * - ``along_channel_data.csv`` (``geometry.along_channel_file``)
-     - One row per section: ``x`` (m), ``z`` bed (m), ``nmann`` (s/m\ :sup:`1/3`),
-       ``xutm``, ``yutm`` (m), ``AngMd``, ``AngMi`` (bank angles, radians),
-       ``beta``, ``Sf`` (≥ 1, optional), ``kh`` (m²/s, optional).
-     - :func:`build_geometry` or :func:`prismatic_geometry` (see below), or
-       an existing case. Change the parameters with :func:`set_section_parameter` /
-       :func:`section_profile`, or from the cases table
-       (``along_channel.<column>.<option>``).
-   * - ``cross-sections.csv`` (``geometry.cross_sections_file``)
-     - Several rows per section (same ``x``), one per water depth ``eta``
-       (m above the bed): ``x, z, eta, B, A, P, Rh, sigma, xl, xr, beta``
-       (``barrier.CROSS_SECTION_COLUMNS``).
-     - :func:`build_geometry` or :func:`prismatic_geometry` (see below), or
-       an existing case. Check and correct it with :func:`check_cross_sections` and
-       :func:`fix_cross_sections`.
-   * - Level at the mouth, e.g. ``tides.csv``
-       (``hydrodynamics.boundary_conditions.downstream.file``)
-     - ``seconds since run.start_date, level (m)``, same vertical datum as
-       ``z``.
-     - Measured series, or harmonic prediction:
-       :func:`environmentaltools.spectral.harmonic_analysis <environmentaltools.spectral.analysis.harmonic_analysis>` +
-       :func:`environmentaltools.spectral.reconstruct_tidal_level <environmentaltools.spectral.analysis.reconstruct_tidal_level>`, or a global
-       tide model with
-       :func:`environmentaltools.spectral.tidal_reconstruction_from_models <environmentaltools.spectral.analysis.tidal_reconstruction_from_models>`
-       (check its units and datum). Write it with :func:`write_series`.
-   * - Discharge at the upstream boundary, e.g. ``dam_discharge.csv``
-       (``hydrodynamics.boundary_conditions.upstream.file``)
-     - ``seconds, Q (m³/s)``.
-     - Gauging or dam release data; :func:`write_series`.
-   * - Tributaries (``hydrodynamics.forcing.tributaries_file``)
-     - Number of hydrographs, then for each one its UTM position and
-       ``seconds, Q`` rows. It enters at the closest section.
-     - :func:`write_tributaries`.
-   * - Salinity at the boundaries, initial salinity
-       (``transport.salinity...``)
-     - A constant (``value``) or a series file; ``initial_file`` for a
-       non-uniform initial state.
-     - Constant ocean salinity, or a series (e.g. a buoy, or Copernicus Marine
-       via :doc:`environmentaltools.download <../download>`); :func:`write_series`.
-   * - Temperature, heat flux, sediment (``transport.temperature``,
-       ``transport.sediment``)
-     - Series and properties files (only if those modules are enabled).
-     - :func:`write_series` for the series.
-
-:func:`input_files` lists the files named by a ``config.yaml``.
-
-**Dated series → BARRIER.** BARRIER wants seconds since ``run.start_date``.
-:func:`write_series` converts a series indexed by date, checks that times grow
-and warns if it starts after the start of the run::
-
-    start = barrier.start_date(barrier.read_config("base_case"))
-    barrier.write_series(tide, "base_case/tides.csv", start=start, names=("time_seconds", "level_m"))
-
-**The** ``config.yaml``. Main sections (see the minimal example below and the
-BARRIER repository for every option):
-
-- ``run``: ``name``, ``start_date``, ``end_date`` (or ``duration`` in s),
-  ``timestep`` (output interval, s), ``output_variables`` (a list or ``full``),
-  ``log_level``, ``continue_simulation`` / ``continue_netcdf_path`` (hot start
-  from a previous output).
-- ``geometry``: the two geometry files.
-- ``hydrodynamics``: ``initial_conditions.type`` (``calm``: level 0 and Q = 0),
-  ``boundary_conditions`` (upstream ``discharge`` / ``reflective`` / ``free`` /
-  ``elevation``; downstream ``elevation`` / ``reflective`` / ``free``),
-  ``forcing``, ``courant_number``, ``tvd_limiter``, ``dry_bed``,
-  ``manning_eta``, ``lateral_storage``…
-- ``transport``: ``salinity`` (``enabled``, ``dispersion_kh``, ``beta``,
-  ``baroclinic``, boundary conditions), ``temperature``, ``sediment``,
-  ``density``.
-- ``smoothing``: optional smoothing of the bathymetry and of the solution.
-
-
-Geometry from a DEM and an axis
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-:func:`build_geometry` writes ``cross-sections.csv`` and
-``along_channel_data.csv`` from:
-
-- **a DEM**: a raster (GeoTIFF, VRT, ASCII grid…: the nearest cell) or xyz
-  points (a ``.xyz``/``.csv``/``.txt`` file or a DataFrame with ``x``, ``y``,
-  ``z``: linear interpolation on their triangulation). Topography and
-  bathymetry together, **in the same vertical datum as the tide at the mouth**:
-  BARRIER starts with the water at 0 m;
-- **the channel axis**, drawn by the user: a line (shapefile, GeoJSON,
-  GeoPackage…) or a csv with its points, **from the upstream boundary to the
-  mouth**, in the coordinates of the DEM. It must run inside the channel:
-  BARRIER places the banks at ``|xl|`` and ``|xr|`` from it.
-
-::
-
-    cs, along, report = barrier.build_geometry(
-        "dem.tif", "axis.shp",
-        dx=200,             # distance between sections along the axis (m)
-        half_width=2000,    # profile length on each side of the axis (m): beyond the banks
-        top_level=5,        # highest level of the tables (m): above the highest water expected
-        axis_smooth=1000,   # smoothing of the axis for the direction of the sections (m)
-        smooth=500,         # smoothing of the tables along the channel (m)
-        check_level=2,      # level of the report and of the check of crossing sections (m)
-        out_dir="base_case")
-    barrier.plot_geometry(cs, along, dem="dem.tif", top_level=2, file_name="geometry.png")
-
-What it does, step by step (each step is a function):
+The step ``base`` (:func:`prepare_base`) builds the geometry
+(:func:`prepare_geometry` → :func:`build_geometry`) and also writes the
+simulation with the values of the template (step 7 sets yours). What
+:func:`build_geometry` does, one function per stage:
 
 1. :func:`section_lines`: sections every ``dx`` along the axis (equal steps,
    the first at the upstream end and the last at the mouth), normal to the
@@ -286,8 +396,6 @@ What it does, step by step (each step is a function):
    below it that contains the bed: a dip behind higher ground does not count
    until the level tops it, so the banks open and ``A`` and ``B`` grow with
    the level. ``B = xr − xl``, ``P`` along the wet profile, ``Rh = A / P``.
-   ``bed_half_width`` keeps the bed search near the axis (e.g. to skip a
-   deeper dock).
 4. :func:`smooth_sections` (``smooth``): each table averaged with its
    neighbours along the channel. Tables taken one by one from a DEM jump from
    one section to the next and BARRIER answers with a saw-tooth mean level; in
@@ -298,154 +406,115 @@ What it does, step by step (each step is a function):
    blow up at the mouth in the Guadalquivir.
 
 ``along_channel_data.csv`` gets the bed of each section, the axis position and
-angles, ``nmann`` (0.03 by default) and ``beta = Sf = 1`` (and ``kh`` if given),
-in the order BARRIER reads them (``barrier.ALONG_COLUMNS``); Manning and the rest
-are calibrated afterwards.
+angles, ``nmann`` and ``beta = Sf = 1`` (and ``kh`` if given), in the order
+BARRIER reads them; Manning and the rest are calibrated afterwards with the
+cases (step 8).
 
-**The report** (one row per section) and the warnings point to what to check:
+:Check: in ``geometry.png``, the sections in plan (they must not cross), the
+   bed and the width along the channel (no unexpected jumps) and four example
+   sections (the shape of the channel). In ``geometry_report.xlsx`` (one row
+   per section) and in the warnings on the screen:
 
-- ``open_end``: the water reaches the end of the profile or a gap of the DEM
-  at ``top_level``: a larger ``half_width``, or fill the DEM;
-- ``crosses_next``: the wet line at ``check_level`` crosses the next section
-  (in a bend): a larger ``axis_smooth`` or ``dx``;
-- ``area_jump``: change of the area between neighbours (``|Δ ln A|``): large
-  jumps call for ``smooth``;
-- sections with the bed at 0 m or above start dry.
+   .. list-table::
+      :header-rows: 1
+      :widths: 22 40 38
 
-**Validation.** A trapezoidal channel gives the exact ``A``, ``B`` and ``P``;
-with the raster and the section lines of the Guadalquivir (task 06 of
-PRO-2025_P_BARRIER_GUADALQUIVIR, 806 sections) it reproduces its geometry
-exactly (all 262 292 rows) and its smoothed geometry to 1e-10. A geometry built
-from a synthetic DEM of a 20 km S-shaped channel runs in BARRIER with the tide
-entering the whole channel.
+      * - Column
+        - Meaning
+        - What to do
+      * - ``open_end``
+        - The water reaches the end of the profile or a gap of the DEM at
+          ``top_level``
+        - A larger ``half_width``, or fill the DEM (step 4)
+      * - ``crosses_next``
+        - The wet line at ``check_level`` crosses the next section (in a
+          bend)
+        - A larger ``axis_smooth`` or ``dx``
+      * - ``area_jump``
+        - Change of the area between neighbours, ``|Δ ln A|``
+        - Large jumps: ``smooth``
+      * - ``bed``
+        - Bed elevation of each section
+        - At 0 m or above, the section starts dry: check the DEM there
 
-
-Idealised channel
-~~~~~~~~~~~~~~~~~
-
-Without a DEM, :func:`prismatic_geometry` writes the same files for a channel
-of rectangular or trapezoidal sections: theoretical studies, sensitivity tests,
-or a first model before the bathymetry is ready. The tables are analytic: with
-water depth ``h``, bottom width ``b`` and side slope ``m`` (horizontal :
-vertical, 0 for rectangular), ``A = b h + m h²``, ``B = b + 2 m h`` and
-``P = b + 2 h √(1 + m²)``. ::
-
-    # 20 km rectangular channel, 300 m wide, bed at -5 m
-    barrier.prismatic_geometry(20000, dx=500, bottom_width=300, bed=-5, top_level=5, out_dir="base_case")
-
-    # convergent estuary: 3 km wide at the mouth, exp(-d / 20 km) upstream; bed from -8 m at the
-    # mouth to -3 m at km 60; trapezoidal banks 1:20
-    barrier.prismatic_geometry(60000, dx=500, bottom_width=3000, side_slope=20, convergence_length=20000,
-                               bed={"points": [[0, -8], [60, -3]], "coordinate": "km"}, top_level=4,
-                               out_dir="base_case")
-
-``bottom_width``, ``side_slope`` and ``bed`` take one number or the options of
-:func:`set_section_parameter` (``points``, ``steps``, ``coordinate``…). The
-axis is straight by default (eastwards); give ``axis`` to place the channel on
-a map. The report, the warnings and ``along_channel_data.csv`` are those of
-:func:`build_geometry`. The minimal example below uses it.
+Change the section ``geometry`` and run ``base`` again until the report is
+clean: only the geometry is rebuilt.
 
 
-Starting a base case
-~~~~~~~~~~~~~~~~~~~~
+Step 7. Set the simulation
+--------------------------
 
-With the geometry in place, :func:`new_base_case` writes the rest of a base
-case that runs: a commented ``config.yaml`` and the boundary series
-(``tides.csv``, ``discharge.csv``)::
+:You need: the period to simulate and the boundary data of step 4.
+:You get: ``base_case/config.yaml`` (BARRIER's configuration) and the boundary
+   series ``base_case/tides.csv`` and ``base_case/discharge.csv``.
 
-    barrier.new_base_case("base_case", "2020-01-01", "2020-03-01",
-                          tide={"amplitude": 1.0},   # or a series (by date or seconds), or a constant level
-                          discharge=50,              # or a series
-                          salinity=36.0)             # sea salinity (psu); None: no salinity
-
-The ``config.yaml`` (from ``environmentaltools/models/barrier/config_template.yaml``)
-has what BARRIER needs and does not check by itself (see `Common problems`_):
-``initial_conditions`` (water at rest at 0 m) and ``forcing``, the TVD limiter
-enabled, wetting and drying, the level at the mouth and the discharge
-upstream and, with ``salinity``, sea water entering at the mouth and fresh
-water upstream (``dispersion_kh``: ``kh``, 100 m²/s, where
-``along_channel_data.csv`` has no ``kh`` column) and the density depending on
-the salinity (``beta: 0.00076`` 1/psu, as in the Guadalquivir; BARRIER's
-default, 0, would leave the salt as a passive tracer). ``courant_number`` is 0.3;
-lower it (0.15) if a run blows up. It warns when a series does not cover the
-run or the geometry files are missing; it does not overwrite an existing
-``config.yaml`` (``overwrite=True``). :func:`harmonic_tide` gives the
-synthetic tide (one constituent starting at the mean level, as BARRIER starts
-with the water at 0 m).
-
-The run starts with the water at rest and, with salinity, fresh everywhere:
-leave a spin-up period before the period of analysis (days for the tide, weeks
-or months for the salt). With these settings the Guadalquivir geometry (806
-sections) runs 5 days of real tide and discharge in about 40 s, and the salt
-has entered only 25 km after them.
-
-
-From the project file
-~~~~~~~~~~~~~~~~~~~~~
-
-The base case can be written from the project file, without code, with two
-optional sections: ``geometry`` (the arguments of :func:`build_geometry` or
-:func:`prismatic_geometry`, with ``type: dem`` or ``type: prismatic``) and
-``simulation`` (the arguments of :func:`new_base_case`). Files are relative to
-the project file:
+In ``barrier.yaml``, the section ``simulation`` (the arguments of
+:func:`new_base_case`):
 
 .. code-block:: yaml
 
-   base_case: base_case
-   geometry:
-     type: dem
-     dem: inputs/dem.tif
-     axis: inputs/axis.shp
-     dx: 200
-     half_width: 2000
-     top_level: 5
-     smooth: 500
-     check_level: 2
    simulation:
-     start: 2008-07-01
+     start: 2008-07-01             # spin-up included (see below)
      end: 2008-11-30
-     tide: inputs/tide.csv        # csv (date or seconds, level), a number, or {amplitude: 1.0}
-     discharge: inputs/discharge.csv
-     salinity: 36.5
-     config:                      # any other option of BARRIER's config.yaml
+     tide: inputs/tide.csv         # csv (date or seconds, level); a number; or {amplitude: 1.0, period_hours: 12.42}
+     discharge: inputs/discharge.csv   # csv (date or seconds, m3/s) or a number
+     salinity: 36.5                # sea salinity (psu); null: no salinity (faster, to calibrate the levels)
+     config:                       # any other option of BARRIER's config.yaml
        hydrodynamics: {manning_eta: true}
 
 .. code-block:: bash
 
-   python -m environmentaltools.models.barrier base barrier.yaml
+   python -m environmentaltools.models.barrier base my_estuary/barrier.yaml
 
-The step ``base`` (:func:`prepare_base`: :func:`prepare_geometry` and
-:func:`prepare_simulation`) writes in the base case ``cross-sections.csv`` and
-``along_channel_data.csv`` (``geometry``) and ``config.yaml``, ``tides.csv``
-and ``discharge.csv`` (``simulation``). The series files are read with
-:func:`read_series`. ``base_report_dir`` (``base_report/``) gets
-``geometry.png``, ``geometry_report.xlsx`` and the signatures.
+Only the simulation is written again (the geometry has not changed). The
+series files are read with :func:`read_series` and written as BARRIER wants
+them: seconds since ``start``. The ``config.yaml`` (from the template
+``config_template.yaml``) has what BARRIER needs and does not check by itself
+(see `Annex D. Common problems`_):
 
-Each section **owns its files**, and like the other steps it only does what is
-pending: they are written again when the section or one of its input files
-(size and date) changes, or when they are missing or were edited by hand. An
-edited file is copied to ``base_report/edited`` before it is replaced: change
-the section, not the files (``simulation.config`` takes any option of
-BARRIER). Since the base case changes, ``prepare`` then creates the cases
-again. ``--again`` writes both anyway; ``all`` runs the step first when one of
-the sections exists. Without them the base case is used as it is.
+- ``initial_conditions`` (water at rest at 0 m) and ``forcing``;
+- the TVD limiter enabled and wetting and drying;
+- the level at the mouth and the discharge upstream;
+- with ``salinity``: sea water entering at the mouth, fresh water upstream,
+  ``dispersion_kh`` of 100 m²/s where ``along_channel_data.csv`` has no
+  ``kh``, and the density depending on the salinity (``beta: 0.00076`` 1/psu,
+  as in the Guadalquivir; BARRIER's default, 0, would leave the salt as a
+  passive tracer);
+- ``courant_number: 0.3``; lower it (0.15) if a run blows up.
 
-Manning, ``Kh`` and the rest of ``along_channel_data.csv`` are written with
-the values of ``geometry`` (``nmann``, ``kh``): calibrate them with the cases
-table (``along_channel.nmann.scale``…), so that writing the base case again
-does not lose them.
+**Spin-up.** The run starts with the water at rest and, with salinity, fresh
+everywhere: start before the period you want to analyse (days for the tide,
+weeks or months for the salt). As a reference, the Guadalquivir geometry (806
+sections) runs 5 days of real tide and discharge in about 40 s, and the salt
+has entered only 25 km after them.
+
+**Tributaries.** Write them in the base case folder with
+:func:`write_tributaries` and name the file in
+``simulation.config: {hydrodynamics: {forcing: {tributaries_file: tributaries.csv}}}``.
+
+:Check: the warnings on the screen (a series that does not cover the run, a
+   missing geometry file) and ``base_case/config.yaml``. Every file of the
+   base case belongs to a section of ``barrier.yaml``: change the section, not
+   the file (an edited file is written again; a copy is kept in
+   ``base_report/edited``).
 
 
-Block 2: the cases
-------------------
+Step 8. Define the cases
+------------------------
 
-Preparing the cases
-~~~~~~~~~~~~~~~~~~~
+:You need: the base case of steps 6 and 7.
+:You get: ``cases.xlsx``, one row per case.
 
-**The cases.** Each case is the base case plus changes. They go in the cases
-table (:func:`read_cases_table`; the first ``prepare`` creates an example with a
-legend sheet) or under ``cases:`` in the project file. An empty cell means "as
-in the base case". Columns:
+Every case is the base case plus changes: the reference, the calibration
+trials, the scenarios. The first ``prepare`` creates the table with two
+examples and a ``legend`` sheet, and stops:
+
+.. code-block:: bash
+
+   python -m environmentaltools.models.barrier prepare my_estuary/barrier.yaml
+
+Edit it: one row per case, one column per change; **an empty cell means "as in
+the base case"**. Columns:
 
 .. list-table::
    :header-rows: 1
@@ -467,104 +536,263 @@ in the base case". Columns:
    * - ``files.<name in the case>``
      - File that replaces that input, e.g. ``files.tides.csv = tides_2010.csv``.
    * - ``executable``
-     - Name of a build of ``executables`` (or a path).
+     - Name of a build of ``executables`` (block 3), or a path.
 
 For example, ``along_channel.kh.scale = [[0, 0.7], [20, 0.7], [22, 1], [105, 1]]``
 with ``along_channel.kh.coordinate = km`` multiplies Kh by 0.7 in the first
-20 km from the mouth and leaves it unchanged beyond km 22.
+20 km from the mouth and leaves it unchanged beyond km 22. A long profile is
+easier to write under ``cases:`` in ``barrier.yaml`` (examples in the file);
+both can be used.
+
+Which parameters to change, and in which order, to calibrate: see
+`Annex C. Key parameters and calibration`_.
+
+:Check: the names of the cases are unique and every column name is a key of
+   the ``legend`` sheet.
+
+
+Step 9. Prepare the cases and review them
+-----------------------------------------
+
+:You need: ``cases.xlsx`` of step 8.
+:You get: one folder per case in ``cases/`` (what BARRIER reads) and
+   ``cases/cases_overview.xlsx``.
+
+.. code-block:: bash
+
+   python -m environmentaltools.models.barrier prepare my_estuary/barrier.yaml
 
 The step ``prepare`` (:func:`prepare`) copies the base case into
-``cases_dir/<case>`` and applies the changes. It writes ``variant.json`` and
-``base_signature.txt`` to know when a case is out of date (its row, the base case or a replacement file changed),
-``section_parameters.png`` (n, Kh, Sf and β against the base case) and
-``cases_overview.xlsx`` (every ``config.yaml`` value and input file side by
-side, differences in orange). **Review the overview before running.** It
-also warns about settings known to give a wrong result without an error
-(:func:`check_config`).
+``cases/<case>/`` and applies the changes of its row. Each folder also gets
+``variant.json`` (the changes), ``base_signature.txt`` (to know when the case
+is out of date) and ``section_parameters.png`` (n, Kh, Sf and β of the case
+against the base case).
 
-Folders of cases removed from the list are reported but not deleted.
+:Check: **before running**, ``cases/cases_overview.xlsx``: every value of
+   ``config.yaml`` and every input file, base case and cases side by side, in
+   orange what differs from the base case; the sheet ``section_parameters``
+   gives the minimum, mean and maximum of n, Kh, Sf and β of each case. Check
+   also the warnings of the screen: ``prepare`` warns about settings known to
+   give a wrong result without an error (:func:`check_config`).
+
 :func:`create_case` creates one case folder from a base case, outside a
 project.
 
 
-Key parameters and calibration
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Step 10. Run the cases
+----------------------
+
+:You need: the cases of step 9 and BARRIER (step 2).
+:You get: ``results/<case>/``: the NetCDF output, ``barrier_console.txt``
+   (the screen output) and ``done.json``; ``results/run_log.csv``.
+
+.. code-block:: bash
+
+   python -m environmentaltools.models.barrier run my_estuary/barrier.yaml
+   python -m environmentaltools.models.barrier run my_estuary/barrier.yaml --case reference   # only some cases
+   python -m environmentaltools.models.barrier run my_estuary/barrier.yaml --again            # repeat finished ones
+
+The step ``run`` (:func:`run`) runs the cases without ``done.json``, one after
+the other. A run is accepted only if it writes a new NetCDF with time steps,
+readable in full and without NaN: BARRIER ends with code 0 even when it could
+not read its configuration, so its return code is not enough.
+
+In block 3 of ``barrier.yaml``:
+
+- ``executable``: see step 2;
+- ``executables``: several builds by name (e.g. two numerical schemes),
+  ``{maccormack: [...], conservative: [...]}``, chosen per case with the
+  column ``executable``; those cases ignore ``BARRIER_EXE``;
+- ``work_dir: true``: BARRIER writes in the local temporary folder and the
+  files are moved to ``results/`` at the end. Set it when the project is in a
+  synced folder (Synology, OneDrive) or on ``/mnt/c`` from WSL;
+- ``timeout_hours``: maximum run time per case.
+
+:Check: ``[1/2] reference: OK (0.03 min)`` on the screen for every case. A
+   failed case: open ``results/<case>/barrier_console.txt`` first, then
+   `Annex D. Common problems`_; ``run`` goes on with the next case. The
+   outputs are described in `Annex B. The outputs`_.
+
+:func:`run_case` runs one case folder, outside a project.
+
+
+Step 11. Analyse the results
+----------------------------
+
+:You need: the results of step 10.
+:You get: ``postprocess/<case>/``: ``timeseries.xlsx`` and figures; with a
+   reference case, the comparison with it.
+
+First set block 4 of ``barrier.yaml``:
+
+.. code-block:: yaml
+
+   postprocess:
+     points: inputs/gauges.xlsx      # or {Mouth: 0, Gauge: 20} (name: km to the mouth)
+     points_columns: {name: name, km: km}
+     variables: [eta, S]             # any (time, x) variable of the output (Annex B)
+     reference: {case: reference}    # compare every case with this one (null: no comparison)
+     window_hours: 25                # tidal mean of series and maps
+     along_channel: {variable: S, levels: [1, 5, 10, 20]}
+
+.. code-block:: bash
+
+   python -m environmentaltools.models.barrier postprocess my_estuary/barrier.yaml
+
+The step ``postprocess`` (:func:`postprocess`) processes the new results only
+(and all of them again when ``barrier.yaml`` or the points file change, or
+with ``--again``). For each case it writes in ``postprocess/<case>/``:
+
+- ``timeseries.xlsx``: one sheet per variable (one column per point, named
+  ``"<name> (km <km of the section used>)"``), the sheet ``points`` (section
+  used and its UTM position), ``forcings`` (discharge upstream and level at the
+  mouth, read from the output) and a ``legend``;
+- ``timeseries_<variable>.png``: raw series and tidal mean at each point;
+- ``along_channel_<variable>.png``: the variable in every section against
+  time, with contour lines (the tidal-mean window leaves the first and last
+  12 h empty);
+- with a ``reference``: ``vs_<reference>.xlsx`` (RMSE and maximum difference
+  per variable and per section; ``tolerances`` sets what counts as equal) and
+  ``vs_<reference>.png`` (level over the first days and tidal-mean salinity at
+  four stations, both cases).
+
+:Check: the forcings sheet reproduces the series of step 7, and the figures
+   make sense (tide entering the whole channel, salinity between 0 and the sea
+   value).
+
+**Anything else, from Python.** Comparing with measurements is done outside
+the workflow: :func:`extract_points` gives the model series at the gauges,
+ready to compare with the observed ones::
+
+    ds = barrier.read_output("results/reference")                 # folder or .nc
+    points, series = barrier.extract_points(ds, {"Mouth": 0, "Gauge": 20}, ["eta", "S"])
+    sub = barrier.tidal_mean(series["S"], 25, barrier.time_step_hours(ds))
+
+    outputs = barrier.read_project(project)                       # {case: Dataset}
+    summary, per_section = barrier.compare(outputs["reference"], outputs["rough"])
+
+    barrier.plot_point_series(series["eta"], "level (m)", file_name="eta.png")
+    barrier.plot_along_channel(ds, "S", file_name="salinity.png")
+    barrier.plot_comparison(outputs["reference"], outputs["rough"], stations_km=[0, 5, 10])
+    barrier.plot_section_parameters({"base": barrier.read_csv("base_case/along_channel_data.csv"),
+                                     "rough": barrier.read_csv("cases/rough/along_channel_data.csv")})
+
+Any other analysis works on the ``xarray.Dataset`` directly, e.g. the salt
+intrusion length as the largest ``km`` where the tidal-mean salinity exceeds
+1 psu.
+
+
+Step 12. Change something and run again
+---------------------------------------
+
+Every step only does what is pending, so you can change anything and run the
+same steps again (or ``all``, which runs the four in a row):
+
+.. code-block:: bash
+
+   python -m environmentaltools.models.barrier all my_estuary/barrier.yaml
 
 .. list-table::
    :header-rows: 1
-   :widths: 24 20 56
+   :widths: 40 60
 
-   * - Parameter
-     - Where
-     - Effect
-   * - Manning ``nmann``
-     - ``along_channel_data``
-     - Friction: damping and delay of the tide along the channel. First
-       parameter of the level calibration. ``manning_eta: true`` makes it vary
-       with the level.
-   * - Storage factor ``Sf`` (≥ 1)
-     - ``along_channel_data``
-     - Lateral storage (marshes, side areas that store water without carrying
-       momentum): slows and damps the tide. Ignored (``Sf = 1``) unless
-       ``hydrodynamics.lateral_storage: true``.
-   * - Dispersion ``kh`` (m²/s)
-     - ``along_channel_data`` (or ``transport.salinity.dispersion_kh``, constant)
-     - Salt intrusion length. First parameter of the salinity calibration.
-       ``kh_discharge_exponent``, ``kh_reference_discharge``,
-       ``kh_discharge_window_hours`` and ``kh_discharge_max`` make it depend on
-       the river discharge: ``Kh(x, t) = Kh(x)·(Qm(t)/Qref)^m``.
-   * - ``beta``
-     - ``along_channel_data``, ``cross-sections``
-     - Momentum (Boussinesq) coefficient; usually 1.
-   * - ``courant_number``
-     - ``hydrodynamics``
-     - Stability and run time. Lower it if the solution blows up (0.15 in the
-       Guadalquivir calibration).
-   * - ``tvd_limiter``
-     - ``hydrodynamics``
-     - Flux limiter (``minmod``, ``vanleer``…). Keep it enabled (see
-       *Common problems*).
-   * - ``inflow_mixing_alpha``
-     - ``transport.salinity.boundary_conditions.downstream``
-     - Salinity that enters on the flood: a mix of the ocean value and the
-       interior one.
+   * - You change
+     - What is redone
+   * - the section ``geometry`` or one of its files
+     - the geometry, then every case (prepare, run, postprocess)
+   * - the section ``simulation`` or one of its series
+     - the ``config.yaml`` and series of the base case, then every case
+   * - a row of ``cases.xlsx``, or a file of ``files.*``
+     - that case
+   * - a new row
+     - the new case only
+   * - block 4 (points, variables, reference)
+     - the postprocessing of every case, without running them (any change of
+       ``barrier.yaml`` does this too)
 
-**Calibration with the workflow.** Each trial is a row of the cases table, e.g.
-``along_channel.nmann.scale = 1.1`` or a ``kh`` profile by stretches with
-``coordinate = km``. With ``postprocess.reference`` every case is compared with
-a reference run (:func:`compare`: RMSE and maximum difference per variable and
-per section). Comparing with **measurements** is done outside the workflow:
-:func:`extract_points` gives the model series at the gauges (by distance to the
-mouth), ready to compare with the observed ones, e.g. with
-:func:`tidal_mean` for the subtidal signal.
-
-A usual order: first levels (``nmann``, ``Sf``) without salinity
-(``transport.salinity.enabled: false`` is faster), then salinity (``kh``,
-``inflow_mixing_alpha``) with the calibrated hydrodynamics.
+``prepare`` prints why a case is created again. Cases removed from the table
+are reported, and their folders kept until you delete them. ``base --again``,
+``run --again`` and ``postprocess --again`` redo their step anyway.
 
 
-Block 3: the runs
------------------
+Annex A. BARRIER files
+----------------------
 
-Running
-~~~~~~~
+A **case** is a folder with BARRIER's ``config.yaml`` and the files it names
+(paths relative to that folder). The workflow writes them all; this annex is
+for reading them, or for preparing a base case by hand. All tables are CSV,
+comma-separated, with a header line that starts with ``;`` (lines starting
+with ``;`` or ``#`` are comments). Read and write them with :func:`read_csv`
+and :func:`write_csv`, which keep every digit (rounding a table changes the
+results). :func:`input_files` lists the files named by a ``config.yaml``.
 
-The step ``run`` (:func:`run`) runs the cases without ``done.json``, one after
-the other, and keeps ``results_dir/run_log.csv``. A run is accepted only if it writes a new
-NetCDF with time steps, readable in full and without NaN.
+.. list-table::
+   :header-rows: 1
+   :widths: 30 70
 
-The executable and the builds of each case are in block 3 of the project file
-(see `Executable and installation`_). With ``work_dir: true`` BARRIER writes in
-the local temporary folder and the files are moved to ``results_dir`` at the
-end (for synced folders or ``/mnt/c`` from WSL). ``--case NAME`` runs some
-cases, ``--again`` repeats finished ones. :func:`run_case` runs one case
-folder, outside a project.
+   * - File (key in ``config.yaml``)
+     - Content
+   * - ``along_channel_data.csv`` (``geometry.along_channel_file``)
+     - One row per section: ``x`` (m), ``z`` bed (m), ``nmann`` (s/m\ :sup:`1/3`),
+       ``xutm``, ``yutm`` (m), ``AngMd``, ``AngMi`` (bank angles, radians),
+       ``beta``, ``Sf`` (≥ 1, optional), ``kh`` (m²/s, optional). **Read by
+       position, not by name**: keep this order. Changed with
+       :func:`set_section_parameter` / :func:`section_profile` or from the
+       cases table.
+   * - ``cross-sections.csv`` (``geometry.cross_sections_file``)
+     - Several rows per section (same ``x``), one per water depth ``eta``
+       (m above the bed): ``x, z, eta, B, A, P, Rh, sigma, xl, xr, beta``.
+       Checked and corrected with :func:`check_cross_sections` and
+       :func:`fix_cross_sections`.
+   * - Level at the mouth, e.g. ``tides.csv``
+       (``hydrodynamics.boundary_conditions.downstream.file``)
+     - ``seconds since run.start_date, level (m)``, same vertical datum as
+       ``z``. Written from a dated series with :func:`write_series`.
+   * - Discharge upstream, e.g. ``discharge.csv``
+       (``hydrodynamics.boundary_conditions.upstream.file``)
+     - ``seconds, Q (m³/s)``; :func:`write_series`.
+   * - Tributaries (``hydrodynamics.forcing.tributaries_file``)
+     - Number of hydrographs, then for each one its UTM position and
+       ``seconds, Q`` rows. It enters at the closest section.
+       :func:`write_tributaries`.
+   * - Salinity at the boundaries, initial salinity
+       (``transport.salinity...``)
+     - A constant (``value``) or a series file; ``initial_file`` for a
+       non-uniform initial state.
+   * - Temperature, heat flux, sediment (``transport.temperature``,
+       ``transport.sediment``)
+     - Series and properties files (only if those modules are enabled).
+
+**Dated series → BARRIER.** BARRIER wants seconds since ``run.start_date``.
+:func:`write_series` converts a series indexed by date, checks that times grow
+and warns if it starts after the start of the run::
+
+    start = barrier.start_date(barrier.read_config("base_case"))
+    barrier.write_series(tide, "base_case/tides.csv", start=start, names=("time_seconds", "level_m"))
+
+**The** ``config.yaml``. Main sections (every option in the BARRIER
+repository, ``src/yaml_reader.cpp``):
+
+- ``run``: ``name``, ``start_date``, ``end_date`` (or ``duration`` in s),
+  ``timestep`` (output interval, s), ``output_variables`` (a list or ``full``),
+  ``log_level``, ``continue_simulation`` / ``continue_netcdf_path`` (hot start
+  from a previous output).
+- ``geometry``: the two geometry files.
+- ``hydrodynamics``: ``initial_conditions.type`` (``calm``: level 0 and Q = 0),
+  ``boundary_conditions`` (upstream ``discharge`` / ``reflective`` / ``free`` /
+  ``elevation``; downstream ``elevation`` / ``reflective`` / ``free``),
+  ``forcing``, ``courant_number``, ``tvd_limiter``, ``dry_bed``,
+  ``manning_eta``, ``lateral_storage``…
+- ``transport``: ``salinity`` (``enabled``, ``dispersion_kh``, ``beta``,
+  ``baroclinic``, boundary conditions), ``temperature``, ``sediment``,
+  ``density``.
+- ``smoothing``: optional smoothing of the bathymetry and of the solution.
 
 
-Outputs
-~~~~~~~
+Annex B. The outputs
+--------------------
 
-In ``results_dir/<case>/``:
+In ``results/<case>/``:
 
 - ``<name>_barrier_sim_<date>_CS<sections>_T<days>d_dt<s>_BC<types>_<options>.nc``:
   the NetCDF output (``SAL``, ``TVD``, ``DRY``, ``CFL<courant×100>`` in the name
@@ -622,113 +850,63 @@ coordinates are written, ``W``: the surface width between banks (m), consistent
 with ``A`` (see :func:`bank_width`).
 
 
-Block 4: the analysis
----------------------
+Annex C. Key parameters and calibration
+---------------------------------------
 
-Postprocessing, data extraction and figures
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+.. list-table::
+   :header-rows: 1
+   :widths: 24 20 56
 
-The step ``postprocess`` (:func:`postprocess`) processes the new results only
-(and everything again when the points or the project file change). For each
-finished case it writes in ``postprocess_dir/<case>/``:
+   * - Parameter
+     - Where
+     - Effect
+   * - Manning ``nmann``
+     - ``along_channel_data``
+     - Friction: damping and delay of the tide along the channel. First
+       parameter of the level calibration. ``manning_eta: true`` makes it vary
+       with the level.
+   * - Storage factor ``Sf`` (≥ 1)
+     - ``along_channel_data``
+     - Lateral storage (marshes, side areas that store water without carrying
+       momentum): slows and damps the tide. Ignored (``Sf = 1``) unless
+       ``hydrodynamics.lateral_storage: true``.
+   * - Dispersion ``kh`` (m²/s)
+     - ``along_channel_data`` (or ``transport.salinity.dispersion_kh``, constant)
+     - Salt intrusion length. First parameter of the salinity calibration.
+       ``kh_discharge_exponent``, ``kh_reference_discharge``,
+       ``kh_discharge_window_hours`` and ``kh_discharge_max`` make it depend on
+       the river discharge: ``Kh(x, t) = Kh(x)·(Qm(t)/Qref)^m``.
+   * - ``beta``
+     - ``along_channel_data``, ``cross-sections``
+     - Momentum (Boussinesq) coefficient; usually 1.
+   * - ``courant_number``
+     - ``hydrodynamics``
+     - Stability and run time. Lower it if the solution blows up (0.15 in the
+       Guadalquivir calibration).
+   * - ``tvd_limiter``
+     - ``hydrodynamics``
+     - Flux limiter (``minmod``, ``vanleer``…). Keep it enabled (see
+       `Annex D. Common problems`_).
+   * - ``inflow_mixing_alpha``
+     - ``transport.salinity.boundary_conditions.downstream``
+     - Salinity that enters on the flood: a mix of the ocean value and the
+       interior one.
 
-- ``timeseries.xlsx``: one sheet per variable of ``postprocess.variables`` (one
-  column per point, named ``"<name> (km <km of the section used>)"``), the sheet
-  ``points`` (section used, UTM of its centre) and ``forcings`` (discharge at the
-  upstream boundary and level at the mouth, read from the output), plus a legend;
-- ``timeseries_<variable>.png``: raw series and tidal mean (25 h) at each point;
-- ``along_channel_<variable>.png``: the variable in every section against time,
-  with contour lines (default: salinity, 1, 5, 10 and 20 psu);
-- with a ``reference``: ``vs_<reference>.xlsx`` (RMSE and maximum difference
-  per variable and per section, tolerances in ``postprocess.tolerances``) and
-  ``vs_<reference>.png``.
+**Calibration with the workflow.** Each trial is a row of the cases table, e.g.
+``along_channel.nmann.scale = 1.1`` or a ``kh`` profile by stretches with
+``coordinate = km``. With ``postprocess.reference`` every case is compared with
+a reference run (:func:`compare`: RMSE and maximum difference per variable and
+per section). Comparing with **measurements** is done outside the workflow,
+with :func:`extract_points` (step 11) and, for the subtidal signal,
+:func:`tidal_mean`.
 
-The same from code, for any output::
-
-    ds = barrier.read_output("results/reference")                 # folder or .nc
-    points, series = barrier.extract_points(ds, {"Mouth": 0, "Gauge": 20}, ["eta", "S"])
-    series["S"].to_csv("salinity_points.csv")
-    sub = barrier.tidal_mean(series["S"], 25, barrier.time_step_hours(ds))
-
-    outputs = barrier.read_project(project)                       # {case: Dataset}
-    summary, per_section = barrier.compare(outputs["reference"], outputs["rough"])
-
-    barrier.plot_point_series(series["eta"], "level (m)", file_name="eta.png")
-    barrier.plot_along_channel(ds, "S", file_name="salinity.png")
-    barrier.plot_comparison(outputs["reference"], outputs["rough"], stations_km=[0, 5, 10])
-    along_base = barrier.read_csv("base_case/along_channel_data.csv")
-    along_case = barrier.read_csv("cases/rough/along_channel_data.csv")
-    barrier.plot_section_parameters({"base": along_base, "rough": along_case})
-
-Any other analysis works on the ``xarray.Dataset`` directly, e.g. the salt
-intrusion length as the largest ``km`` where the tidal-mean salinity exceeds
-1 psu.
-
-
-Coupling
---------
-
-BARRIER is not coupled online with other models of the repository. The links
-are through files:
-
-- **Upstream of BARRIER (forcings).** Tide at the mouth from
-  :doc:`environmentaltools.spectral <../spectral>` (harmonic analysis of a gauge or a global
-  tide model), ocean salinity or sea level from Copernicus Marine
-  (:doc:`environmentaltools.download <../download>`), discharges and tributaries from
-  gauging data. All of them go through :func:`write_series` /
-  :func:`write_tributaries`, which handle the time reference.
-- **Downstream of BARRIER (results for other analyses).** Series at points
-  (``timeseries.xlsx`` or :func:`extract_points`) for intakes, ecology or
-  statistics (:doc:`environmentaltools.temporal <../temporal>`); the bank positions in UTM
-  (``xl_utm_*``, ``xr_utm_*``) to draw flooded widths on a map.
-- **In time.** ``run.continue_simulation`` and ``run.continue_netcdf_path``
-  start a run from the last state of a previous output (hot start), e.g. to
-  chain a spin-up period and the period of analysis.
-- **With 2-D models.** There is no automatic link with SWAN, Delft3D or COPLA.
-  A 2-D model of the mouth can provide the level series at the downstream
-  boundary, written with :func:`write_series`.
+A usual order: first levels (``nmann``, ``Sf``) without salinity
+(``transport.salinity.enabled: false`` is faster), then salinity (``kh``,
+``inflow_mixing_alpha``) with the calibrated hydrodynamics.
 
 
-Validation and minimal example
-------------------------------
-
-**Validation of the module.** The tests (``tests/test_models_barrier.py``) do
-not need BARRIER: they check the CSV round trip, the profiles of section
-parameters, the creation and update of cases, the cases table, the readers,
-the comparison and the figures (the run is replaced by a fake executable). The
-module was also validated against the Guadalquivir calibration of M. Cobos
-(2026-02-26, 806 sections): :func:`fix_cross_sections` reproduces his corrected
-geometry (maximum difference 1e-12), :func:`extract_points` and :func:`compare`
-reproduce the series and RMSE of the project scripts, and a case written by
-:func:`create_case` gives bit-identical BARRIER v0.13 results.
-
-**Minimal example.** A 20 km rectangular channel, 300 m wide and 5 m deep,
-with an M2 tide of 1 m at the mouth, 50 m³/s from upstream and ocean salinity
-36 psu. Two cases: the base case and Manning n × 1.2. It writes everything
-(the geometry with :func:`prismatic_geometry`, the ``config.yaml`` and the
-series with :func:`new_base_case`, the project file) and runs the whole
-workflow in a few seconds:
-
-.. literalinclude:: barrier_files/minimal_example.py
-   :language: python
-
-Expected result (BARRIER, MacCormack build of November 2026): the tide reaches
-the head with a slight amplification (−1.06 to +1.16 m at km 10), the salinity stays
-between 0 and 36 psu, and the rougher case differs from the reference by up to
-8 cm in level (RMSE 4 cm) and 0.75 psu in salinity (RMSE)::
-
-        case status  rmse_eta     rmse_Q   rmse_S     rmse_A
-   reference   done       NaN        NaN      NaN        NaN
-       rough   done  0.041741  31.452627  0.74603  12.522442
-
-Run it to see the figures: ``postprocess/rough/vs_reference.png`` (level over
-the first days and tidal-mean salinity at four stations, both cases) and
-``postprocess/<case>/along_channel_S.png`` (tidal-mean salinity along the
-channel; the 25-h window leaves the first and last 12 h empty).
-
-
-Common problems
----------------
+Annex D. Common problems
+------------------------
 
 **"BARRIER wrote no valid output (return code 0)".** BARRIER ends with "Run
 successfully end" and code 0 even when it could not read its configuration.
@@ -748,6 +926,10 @@ boundary sections, "Total computation time: 0.00 s"): the TVD limiter is
 disabled, which is BARRIER's default (:func:`new_base_case` enables it). Set
 ``hydrodynamics.tvd_limiter.enabled: true``. ``prepare`` warns about it
 (``Warning: hydrodynamics.tvd_limiter.enabled is not true … (cases: …)``).
+
+**The salt does not change the flow**: ``transport.salinity.beta`` is 0,
+BARRIER's default (the salt is a passive tracer). :func:`new_base_case` sets
+0.00076 1/psu.
 
 **"BARRIER could not be started (Exec format error)"**: the executable was
 built for another system (e.g. a Linux build from WSL on macOS). The case is
@@ -777,6 +959,10 @@ wrong parameter**: BARRIER reads that file **by position**
 ``kh`` to a file without ``Sf`` puts Kh in the place of ``Sf``. Keep every
 column in that order.
 
+**The banks are in the wrong place**: BARRIER places them at
+``xutm + |xl|·cos(AngMi)`` (left bank looking downstream): the axis must run
+inside the channel (step 4).
+
 **The interpolation of the geometry jumps between depths**: the cross-section
 tables are not monotonic. :func:`check_cross_sections` lists the violations,
 :func:`fix_cross_sections` corrects them.
@@ -784,3 +970,81 @@ tables are not monotonic. :func:`check_cross_sections` lists the violations,
 **A case is run again although "nothing changed"**: its row, the base case or a
 replacement file (``files.*``) changed; ``prepare`` prints why. Cases removed
 from the list keep their folders until you delete them.
+
+
+Annex E. Coupling
+-----------------
+
+BARRIER is not coupled online with other models of the repository. The links
+are through files:
+
+- **Upstream of BARRIER (forcings).** Tide at the mouth from
+  :doc:`environmentaltools.spectral <../spectral>` (harmonic analysis of a gauge or a global
+  tide model), ocean salinity or sea level from Copernicus Marine
+  (:doc:`environmentaltools.download <../download>`), discharges and tributaries from
+  gauging data. All of them go through :func:`write_series` /
+  :func:`write_tributaries`, which handle the time reference.
+- **Downstream of BARRIER (results for other analyses).** Series at points
+  (``timeseries.xlsx`` or :func:`extract_points`) for intakes, ecology or
+  statistics (:doc:`environmentaltools.temporal <../temporal>`); the bank positions in UTM
+  (``xl_utm_*``, ``xr_utm_*``) to draw flooded widths on a map.
+- **In time.** ``run.continue_simulation`` and ``run.continue_netcdf_path``
+  start a run from the last state of a previous output (hot start), e.g. to
+  chain a spin-up period and the period of analysis.
+- **With 2-D models.** There is no automatic link with SWAN, Delft3D or COPLA.
+  A 2-D model of the mouth can provide the level series at the downstream
+  boundary, written with :func:`write_series`.
+
+
+Annex F. The workflow from Python
+---------------------------------
+
+Every step is a function; the project file is the same::
+
+    from environmentaltools.models import barrier
+
+    barrier.new_project("my_estuary")                  # step 5
+    project = barrier.load_project("my_estuary/barrier.yaml")
+    barrier.prepare_base(project)                      # steps 6 and 7 (base)
+    barrier.prepare(project)                           # steps 8 and 9 (prepare)
+    barrier.run(project)                               # step 10 (run)
+    barrier.postprocess(project)                       # step 11 (postprocess)
+
+The pieces are functions too: :func:`build_geometry` and
+:func:`prismatic_geometry` (step 6), :func:`new_base_case` (step 7),
+:func:`create_case` and :func:`run_case` (one case outside a project).
+
+**Minimal example.** A 20 km rectangular channel, 300 m wide and 5 m deep,
+with an M2 tide of 1 m at the mouth, 50 m³/s from upstream and ocean salinity
+36 psu. Two cases: the base case and Manning n × 1.2, compared with each
+other. It writes everything from code (the geometry with
+:func:`prismatic_geometry`, the ``config.yaml`` and the series with
+:func:`new_base_case`, the project file) and runs the whole workflow in a few
+seconds:
+
+.. literalinclude:: barrier_files/minimal_example.py
+   :language: python
+
+Expected result (BARRIER, MacCormack build of November 2026): the tide reaches
+the head with a slight amplification (−1.06 to +1.16 m at km 10), the salinity stays
+between 0 and 36 psu, and the rougher case differs from the reference by up to
+8 cm in level (RMSE 4 cm) and 0.75 psu in salinity (RMSE)::
+
+        case status  rmse_eta     rmse_Q   rmse_S     rmse_A
+   reference   done       NaN        NaN      NaN        NaN
+       rough   done  0.041741  31.452627  0.74603  12.522442
+
+**Validation of the module.** The tests (``tests/test_models_barrier.py``) do
+not need BARRIER: they check the CSV round trip, the profiles of section
+parameters, the creation and update of cases, the cases table, the readers,
+the comparison and the figures (the run is replaced by a fake executable). The
+module was also validated against the Guadalquivir calibration of M. Cobos
+(2026-02-26, 806 sections): :func:`fix_cross_sections` reproduces his corrected
+geometry (maximum difference 1e-12), :func:`extract_points` and :func:`compare`
+reproduce the series and RMSE of the project scripts, and a case written by
+:func:`create_case` gives bit-identical BARRIER v0.13 results. The geometry
+from a DEM: a trapezoidal channel gives the exact ``A``, ``B`` and ``P``; with
+the raster and the section lines of the Guadalquivir (806 sections) it
+reproduces its geometry exactly (all 262 292 rows) and its smoothed geometry
+to 1e-10; a geometry built from a synthetic DEM of a 20 km S-shaped channel
+runs in BARRIER with the tide entering the whole channel.
