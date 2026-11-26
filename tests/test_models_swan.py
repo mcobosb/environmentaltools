@@ -309,6 +309,26 @@ def test_planar_beach(tmp_path):
     assert np.loadtxt(tmp_path / "b.xyz").shape == (110, 3)
 
 
+def test_nodes_outside_the_bathymetry(tmp_path, capsys):
+    """Nodes outside the bathymetry points take the nearest depth, and prepare and inspect_grids say so."""
+    g = Grid.regular_grid(0, 0, 0, 100, 100, 5, 3, "g")
+    g.set_depth_from_points([0, 300, 0, 300], [0, 0, 200, 200], [10, 10, 10, 10])   # nodes at x = 400 outside
+    assert g.filled_nodes == 3 and np.allclose(g.depth, 10)
+    assert "3 of 15 nodes (20.0 %) are outside the bathymetry" in g.bathymetry_warning()
+    g.set_depth_from_points([0, 400, 0, 400], [0, 0, 200, 200], [10, 10, 10, 10])
+    assert g.filled_nodes == 0 and g.bathymetry_warning() is None
+
+    swan.new_project(tmp_path / "p", verbose=False)
+    cfg = swan.load_config(tmp_path / "p" / "swan.yaml")
+    swan.prepare(cfg, verbose=False)
+    assert "outside the bathymetry" not in capsys.readouterr().out                 # the idealised beach covers its grids
+    wider = swan.load_config(tmp_path / "p" / "swan.yaml", {"grids": {"outer": {"regular": {"xp": -2000, "nx": 137}}}})
+    swan.prepare(wider, verbose=False)                                             # printed also without verbose
+    assert "grid 'outer': 528 of 4521 nodes" in capsys.readouterr().out
+    swan.inspect_grids(wider, verbose=False)                                       # the first thing to run on a new coast
+    assert "grid 'outer': 528 of 4521 nodes" in capsys.readouterr().out
+
+
 def test_new_project(tmp_path):
     """new: a project that runs as it comes (checked with SWAN 41.51; here up to prepare)."""
     from environmentaltools.models.swan.__main__ import main

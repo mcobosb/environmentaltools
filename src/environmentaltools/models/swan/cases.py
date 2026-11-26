@@ -109,6 +109,9 @@ def prepare(cfg, states=None, overwrite=False, overview=True, verbose=True):
     common.mkdir(parents=True, exist_ok=True)
     grids = cfg.grids()
     depmin = cfg["set"]["depmin"]
+    for g in grids.values():                            # printed also without verbose, as a warning
+        if g.bathymetry_warning():
+            print(g.bathymetry_warning())
 
     with tempfile.TemporaryDirectory() as tmp:          # common files built aside, copied only if they changed
         tmp = Path(tmp)

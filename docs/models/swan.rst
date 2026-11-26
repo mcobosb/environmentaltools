@@ -271,8 +271,9 @@ the nodes. Checklist:
 - **depths from the reference of the water level**: ``set: level`` and the
   ``level`` of each state are added to them;
 - **covers every grid completely**: the nodes outside the cloud of points take
-  the depth of the nearest point, **without a warning**, so a grid that
-  reaches beyond the data gets a false bottom there;
+  the depth of the nearest point, so a grid that reaches beyond the data gets a
+  false bottom there (:func:`inspect_grids` and ``prepare`` warn how many nodes
+  of each grid did);
 - land included (negative depths) where the grids reach the coast: dry nodes
   are written with ``set: depmin``.
 
@@ -399,7 +400,9 @@ idealised beach does the latter).
 :Check: :func:`plot_grids` draws the grids with the forced stretches and the
    points (``swan.plot_grids(swan.load_config("my_coast/swan.yaml")).figure.savefig("boundaries.png")``):
    the forced stretches are the open sea, every point is inside the grid where
-   you want it, and the lateral shadows stay away from the points.
+   you want it, and the lateral shadows stay away from the points. No
+   ``Warning: grid '…': … nodes are outside the bathymetry points`` on the
+   screen (step 4).
 
 
 Step 7. Set the physics and the outputs
@@ -873,9 +876,10 @@ if needed.
 **A shadow along a side of the grid**: that side is not forced (step 6). Force
 it, or widen the outer grid.
 
-**A strange bottom near the edge of a grid**: the grid reaches beyond the
-bathymetry points, and those nodes took the depth of the nearest point
-(step 4). Extend the bathymetry or shrink the grid.
+**"Warning: grid '…': … nodes are outside the bathymetry points"**, or a
+strange bottom near the edge of a grid: the grid reaches beyond the bathymetry
+points, and those nodes took the depth of the nearest point (step 4). Extend
+the bathymetry or shrink the grid.
 
 **Land looks like very shallow water with Hs ≈ 0 in the outputs**: dry nodes
 are written with ``depmin``, and with ``SETUP`` SWAN gives them a small depth.

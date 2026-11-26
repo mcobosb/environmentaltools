@@ -285,6 +285,9 @@ def inspect_grids(grids, points=None, depmin=0.05, file_name=None, table_file=No
             files = " + ".join(Path(f).name for f in (src.get("grd"), src.get("dep")) if f) or g.kind
             folder = f"  ({Path(src['grd']).parent})" if src.get("grd") else ""
             print(f"  {name}: {files}, {g.shape[1]} × {g.shape[0]} nodes (i × j){folder}")
+    for g in gs.values():
+        if g.bathymetry_warning():
+            print(g.bathymetry_warning())
     table = pd.concat([g.boundary_stretches(depmin) for g in gs.values()], ignore_index=True)
     first = next(iter(gs.values()))
     w, h = np.nanmax(first.x) - np.nanmin(first.x), np.nanmax(first.y) - np.nanmin(first.y)

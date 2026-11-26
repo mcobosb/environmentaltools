@@ -141,7 +141,8 @@ class Grid:
         Args:
             xs, ys, zs (array-like): Point coordinates and values.
             method (str): ``scipy.interpolate.griddata`` method; nodes left
-                undefined are filled with the nearest value.
+                undefined (outside the points) are filled with the nearest value and
+                counted in ``filled_nodes`` (see :meth:`bathymetry_warning`).
             positive_down (bool): False when ``zs`` are elevations (they are
                 then multiplied by −1).
         """
@@ -151,10 +152,24 @@ class Grid:
         z = np.ravel(zs) * (1 if positive_down else -1)
         target = np.column_stack([self.x.ravel(), self.y.ravel()])
         d = griddata(pts, z, target, method=method)
-        if np.isnan(d).any():
+        self.filled_nodes = int(np.isnan(d).sum())
+        if self.filled_nodes:
             d[np.isnan(d)] = griddata(pts, z, target[np.isnan(d)], method="nearest")
         self.depth = d.reshape(self.x.shape)
         return self
+
+    def bathymetry_warning(self):
+        """Warning when nodes of the grid were outside the bathymetry points (:meth:`set_depth_from_points`).
+
+        Returns:
+            str | None: The warning, or ``None`` if every node was inside them.
+        """
+        n = getattr(self, "filled_nodes", 0)
+        if not n:
+            return None
+        total = self.x.size
+        return (f"Warning: grid '{self.name}': {n} of {total} nodes ({100 * n / total:.1f} %) are outside the "
+                "bathymetry points and took the depth of the nearest point; extend the bathymetry or shrink the grid")
 
     # ------------------------------------------------------------- geometry
     @property
