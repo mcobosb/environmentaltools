@@ -787,25 +787,28 @@ def test_project_from_scratch(tmp_path, monkeypatch):
 
 # ------------------------------------------------------------------ new project
 def test_new_project_runs_as_it_comes(tmp_path, monkeypatch, capsys):
-    """'new' writes barrier.yaml and inputs/; the project runs: first 'all' writes the base case and the cases table,
-    the second one runs and postprocesses the example cases."""
+    """'new' writes barrier.yaml, cases.xlsx and an empty inputs/; one 'all' writes the base case, runs the two example
+    cases and compares them with the reference."""
     from environmentaltools.models.barrier.__main__ import main
 
     folder = tmp_path / "estuary"
     main(["new", str(folder)])
     f = folder / "barrier.yaml"
     assert f.read_text() == barrier.TEMPLATE.read_text() and (folder / "inputs").is_dir()
+    assert not any((folder / "inputs").iterdir()) and "empty: put your DEM" in capsys.readouterr().out
     with pytest.raises(SystemExit, match="exists"):
         main(["new", str(folder)])
     with pytest.raises(FileExistsError):
         barrier.new_project(folder)
 
-    monkeypatch.setenv("BARRIER_EXE", str(fake_barrier(tmp_path)))
-    main(["all", str(f)])
-    assert (folder / "cases.xlsx").exists() and barrier.check_config(barrier.read_config(folder / "base_case")) == []
-    main(["all", str(f)])
     project = barrier.load_project(f)
     assert project.case_names == ["reference", "manning_x1.1"]
+    assert project["postprocess"]["reference"] == {"case": "reference"}
+
+    monkeypatch.setenv("BARRIER_EXE", str(fake_barrier(tmp_path)))
+    main(["all", str(f)])
+    assert barrier.check_config(barrier.read_config(folder / "base_case")) == []
     for case in project.case_names:
         assert (folder / "results" / case / "done.json").exists()
         assert (folder / "postprocess" / case / "timeseries.xlsx").exists()
+    assert (folder / "postprocess" / "manning_x1.1" / "vs_reference.xlsx").exists()

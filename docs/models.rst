@@ -195,8 +195,8 @@ Input files are written with every digit: rounding the geometry or the
 along-channel data to 10 significant digits changes the water level by
 decimetres.
 
-Step by step, block by block (with the minimal example and the common
-problems): :doc:`models/barrier`.
+Step by step from scratch, from compiling BARRIER to analysing the results
+(with the minimal example and the common problems): :doc:`models/barrier`.
 
 .. toctree::
    :maxdepth: 1

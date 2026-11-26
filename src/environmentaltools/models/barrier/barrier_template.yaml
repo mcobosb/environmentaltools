@@ -10,9 +10,9 @@
 #   python -m environmentaltools.models.barrier postprocess barrier.yaml   4. THE ANALYSIS: series, figures, comparison
 #   python -m environmentaltools.models.barrier all barrier.yaml           the four in a row
 #
-# As it comes, it models an idealised channel and runs: the first 'all' writes the base case and creates cases.xlsx
-# with two example cases; review the table and run 'all' again. Then replace block 1 with your estuary (DEM, axis,
-# tide, discharge: put the files in inputs/). From Python: project = barrier.load_project("barrier.yaml"), then
+# As it comes, it models an idealised channel and runs with one 'all': the base case, the two example cases of
+# cases.xlsx (the reference and Manning × 1.1), their runs and their comparison. Then replace block 1 with your
+# estuary (DEM, axis, tide, discharge: put the files in inputs/). From Python: project = barrier.load_project("barrier.yaml"), then
 # barrier.prepare_base(project), barrier.prepare(project), barrier.run(project), barrier.postprocess(project).
 # Guide: "BARRIER: user guide" in the documentation of environmentaltools.
 # =====================================================================================================================
@@ -49,8 +49,9 @@ base_report_dir: base_report    # geometry.png, geometry_report.xlsx, signatures
 
 # --- 2. THE CASES: the base case with changes ------------------------------------------------------------------------
 cases_file: cases.xlsx          # one row per case, one column per change of the base case (empty cell = as in the
-                                # base case); its 'legend' sheet explains the columns. If it does not exist, prepare
-                                # creates it with examples. The cases can also (or instead) go under 'cases:' below
+                                # base case); its 'legend' sheet explains the columns. 'new' writes it with two
+                                # examples (if it is missing, prepare writes them and stops). The cases can also (or
+                                # instead) go under 'cases:' below
 cases: {}
 # Cases written here: each one is the base case with the changes written under its name (they can be combined).
 # Changing a case, or the base case, makes prepare create it again and run run it again. In the table the same changes
@@ -100,8 +101,8 @@ postprocess:
                                 # W for the width between banks)
   forcings: true                # sheet 'forcings' in timeseries.xlsx: discharge at the upstream boundary and level
                                 # at the mouth, read from the output (they equal the imposed series)
-  reference: null               # compare every case with: {case: reference} (a case of the list) or
-                                # {file: other_run.nc, name: label} (any BARRIER output, also processed)
+  reference: {case: reference}  # compare every case with: {case: reference} (a case of the list) or
+                                # {file: other_run.nc, name: label} (any BARRIER output, also processed); null: none
   tolerances: null              # {variable: largest difference taken as 'equal'}; null → eta 0.005, Q 1, S 0.05, A 1
   stations_km: null             # stations of the comparison figure (null → 4 from the mouth to 80 % of the channel)
   zoom_days: null               # days shown in the water-level row of that figure (null → the first 4)

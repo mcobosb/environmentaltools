@@ -342,7 +342,7 @@ class BarrierProject:
         ref = d["postprocess"].get("reference") or {}
         if ref and not (("case" in ref) ^ ("file" in ref)):
             raise ValueError("postprocess: reference needs either 'case' (a case of the list) or 'file' (a NetCDF)")
-        if ref.get("case") and ref["case"] not in d["variants"]:
+        if ref.get("case") and d["variants"] and ref["case"] not in d["variants"]:   # no cases yet: prepare writes them
             raise ValueError(f"postprocess: reference case '{ref['case']}' is not in the list of cases")
         return True
 
@@ -352,11 +352,12 @@ TEMPLATE = Path(__file__).with_name("barrier_template.yaml")
 
 
 def new_project(folder, overwrite=False, verbose=True):
-    """Create a BARRIER project: ``folder/barrier.yaml`` (:data:`TEMPLATE`) and ``folder/inputs``.
+    """Create a BARRIER project: ``folder/barrier.yaml`` (:data:`TEMPLATE`), ``folder/cases.xlsx`` and ``folder/inputs``.
 
     The project file has the four blocks of the workflow (the model, the cases, the runs, the analysis) with every
-    option commented. As it comes it models an idealised channel and runs (``all``); then block 1 is replaced with the
-    real channel, with its files in ``inputs``.
+    option commented. The cases table has two example cases: ``reference`` (the base case, which the others are
+    compared with) and ``manning_x1.1``. As it comes the project models an idealised channel and runs with one
+    ``all``; then block 1 is replaced with the real channel, with its files in the empty folder ``inputs``.
 
     Args:
         folder (str | Path): Project folder (created if needed).
@@ -369,10 +370,15 @@ def new_project(folder, overwrite=False, verbose=True):
     f = folder / "barrier.yaml"
     if f.exists() and not overwrite:
         raise FileExistsError(f"{f} exists (overwrite=True to replace it)")
+    from .cases import write_cases_table
+
     (folder / "inputs").mkdir(parents=True, exist_ok=True)
     f.write_text(TEMPLATE.read_text(encoding="utf-8"), encoding="utf-8")
+    if overwrite or not (folder / "cases.xlsx").exists():
+        write_cases_table(folder / "cases.xlsx")
     if verbose:
-        print(f"New BARRIER project in {folder}: barrier.yaml (edit it) and inputs/ (DEM, axis, tide, discharge).\n"
+        print(f"New BARRIER project in {folder}: barrier.yaml (edit it), cases.xlsx (two example cases) and inputs/ "
+              f"(empty: put your DEM, axis, tide and discharge here).\n"
               f"Run it: python -m environmentaltools.models.barrier all {f}")
     return f
 

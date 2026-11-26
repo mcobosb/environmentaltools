@@ -1,8 +1,9 @@
 """BARRIER workflow for any channel, in four blocks: the model → the cases → the runs → the analysis.
 
 Start a project with ``python -m environmentaltools.models.barrier new <folder>``: it writes
-``<folder>/barrier.yaml`` (every option explained, an idealised channel that runs as it comes) and
-``<folder>/inputs/``. The project file is the only file to edit:
+``<folder>/barrier.yaml`` (every option explained, an idealised channel that runs as it comes),
+``<folder>/cases.xlsx`` (two example cases) and the empty ``<folder>/inputs/``. The project file is the only
+file to edit:
 
 1. **The model**, the base case every case starts from: the sections ``geometry`` (a DEM and the
    channel axis, or an idealised channel) and ``simulation`` (period, tide, discharge, salinity) write
@@ -11,7 +12,8 @@ Start a project with ``python -m environmentaltools.models.barrier new <folder>`
    once (step 0 below).
 2. **The cases**: ``cases.xlsx`` (``cases_file``), one row per case and one column per change of the
    base case, e.g. ``along_channel.nmann.scale`` or ``hydrodynamics.courant_number``; an empty cell
-   means "as in the base case". The first ``prepare`` creates it with examples and a legend.
+   means "as in the base case". ``new`` writes it with two examples and a legend (if it is missing, the
+   first ``prepare`` does).
 3. **The runs**: the BARRIER executable (https://github.com/mcobosb/Barrier), in the project file or
    in the environment variable ``BARRIER_EXE``.
 4. **The analysis**: points, reference case and figures of ``postprocess``.

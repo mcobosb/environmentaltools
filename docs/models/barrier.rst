@@ -76,7 +76,7 @@ The steps at a glance
      - ``--help`` answers
    * - 3
      - `Step 3. Check the installation with the idealised channel`_
-     - ``new`` + ``all`` twice
+     - ``new`` + ``all``
      - both cases ``done``, figures as described
    * - 4
      - `Step 4. Prepare your data`_ (outside the workflow)
@@ -96,7 +96,7 @@ The steps at a glance
      - ``base_case/config.yaml``, the warnings
    * - 8
      - `Step 8. Define the cases`_
-     - ``prepare`` (creates ``cases.xlsx``); edit it
+     - edit ``cases.xlsx``
      - one row per case
    * - 9
      - `Step 9. Prepare the cases and review them`_
@@ -189,27 +189,32 @@ Step 3. Check the installation with the idealised channel
 
    python -m environmentaltools.models.barrier new barrier_demo
    python -m environmentaltools.models.barrier all barrier_demo/barrier.yaml
-   python -m environmentaltools.models.barrier all barrier_demo/barrier.yaml
 
-- ``new`` (:func:`new_project`) writes ``barrier_demo/barrier.yaml``, the
-  project file, and the empty folder ``inputs/`` for your data. The project
-  models a rectangular channel 20 km long, 300 m wide, bed at −5 m, Manning
+- ``new`` (:func:`new_project`) writes the project file
+  ``barrier_demo/barrier.yaml``, the cases table ``barrier_demo/cases.xlsx``
+  and the empty folder ``inputs/`` for your data. The project models a
+  rectangular channel 20 km long, 300 m wide, bed at −5 m, Manning
   n = 0.025, from 1 to 15 January 2020, with a tide of 1 m at the mouth,
-  50 m³/s from upstream and sea water of 36 psu.
-- The **first** ``all`` writes the base case (``base_case/``,
-  ``base_report/``), creates ``cases.xlsx`` with two example cases
-  (``reference`` and ``manning_x1.1``) and stops, so that you can review the
-  table.
-- The **second** ``all`` prepares the cases (``cases/``), runs them
-  (``results/``) and analyses them (``postprocess/``). A few seconds.
+  50 m³/s from upstream and sea water of 36 psu. The table has two cases:
+  ``reference`` (the base case as it is) and ``manning_x1.1`` (Manning n of
+  every section × 1.1).
+- ``all`` writes the base case (``base_case/``, ``base_report/``), prepares
+  the cases (``cases/``), runs them (``results/``) and analyses them
+  (``postprocess/``), comparing ``manning_x1.1`` with ``reference``. A few
+  seconds.
 
-:Check: the screen ends with both cases ``done``, and:
+:Check: the screen ends with both cases ``done`` and the differences of
+   ``manning_x1.1`` with the reference (RMSE of 2 cm in level and 0.28 psu in
+   salinity), and:
 
    - ``postprocess/reference/timeseries_eta.png``: a tide of ±1.00 m at the
      mouth that grows slightly upstream (−1.10 to +1.21 m at km 19);
    - ``postprocess/reference/along_channel_S.png``: the salt enters and settles
      in about 5 days; at the end the tidal-mean salinity is above 1 psu up to
-     km 14 and above 10 psu up to km 7.5.
+     km 14 and above 10 psu up to km 7.5;
+   - ``postprocess/manning_x1.1/vs_reference.png``: both cases almost on top of
+     each other, in level over the first days and in tidal-mean salinity at
+     four stations.
 
 The project file ``barrier.yaml`` is the only file you edit from now on.
 Every option is explained in the file itself, in four blocks in the order of
@@ -303,7 +308,8 @@ Step 5. Create your project and describe the channel
 :You need: the DEM and the axis of step 4.
 :You get: the section ``geometry`` of ``barrier.yaml`` filled for your channel.
 
-Create the project and copy your files into ``inputs/``:
+Create the project (``barrier.yaml``, ``cases.xlsx`` and ``inputs/``, as in
+step 3) and copy your files into ``inputs/``:
 
 .. code-block:: bash
 
@@ -503,17 +509,13 @@ Step 8. Define the cases
 ------------------------
 
 :You need: the base case of steps 6 and 7.
-:You get: ``cases.xlsx``, one row per case.
+:You get: ``cases.xlsx`` with your cases, one row per case.
 
 Every case is the base case plus changes: the reference, the calibration
-trials, the scenarios. The first ``prepare`` creates the table with two
-examples and a ``legend`` sheet, and stops:
-
-.. code-block:: bash
-
-   python -m environmentaltools.models.barrier prepare my_estuary/barrier.yaml
-
-Edit it: one row per case, one column per change; **an empty cell means "as in
+trials, the scenarios. ``new`` wrote ``cases.xlsx`` with two examples
+(``reference`` and ``manning_x1.1``) and a ``legend`` sheet; keep the row
+``reference`` (block 4 compares every case with it) and replace or add the
+rest. One row per case, one column per change; **an empty cell means "as in
 the base case"**. Columns:
 
 .. list-table::
@@ -631,7 +633,7 @@ First set block 4 of ``barrier.yaml``:
      points: inputs/gauges.xlsx      # or {Mouth: 0, Gauge: 20} (name: km to the mouth)
      points_columns: {name: name, km: km}
      variables: [eta, S]             # any (time, x) variable of the output (Annex B)
-     reference: {case: reference}    # compare every case with this one (null: no comparison)
+     reference: {case: reference}    # compare every case with this one (as it comes; null: no comparison)
      window_hours: 25                # tidal mean of series and maps
      along_channel: {variable: S, levels: [1, 5, 10, 20]}
 
