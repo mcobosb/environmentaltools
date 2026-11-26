@@ -21,24 +21,47 @@
 # --- 1. THE MODEL: the base case, the starting point of every case ---------------------------------------------------
 base_case: base_case            # folder with BARRIER's config.yaml and the files it names
 geometry:                       # the shape and position of the channel: cross-sections.csv of the base case and the
-                                # position and bed of the sections (null: the base case keeps its own)
-  type: prismatic               # idealised channel (rectangular if side_slope is 0, else trapezoidal); arguments of
-  length: 20000                 # prismatic_geometry. For a real channel, a DEM and the channel axis (build_geometry):
-  dx: 500                       #   type: dem
-  bottom_width: 300             #   dem: inputs/dem.tif         raster or xyz points, in the datum of the tide
-  side_slope: 0                 #   axis: inputs/axis.shp       line (or csv of points) from the upstream boundary to
-  bed: -5                       #                               the mouth, inside the channel
-  top_level: 5                  #   dx: 200                     distance between sections (m)
-                                #   half_width: 2000            profile length on each side of the axis (m)
-                                #   top_level: 5                highest level of the tables (m)
-                                #   smooth: 500                 smoothing of the tables along the channel (m)
-                                #   check_level: 2              level of the report and of the crossing check (m)
-                                # or a geometry built elsewhere, as it is (geometry_from_files):
-                                #   type: files
-                                #   cross_sections: inputs/cross-sections.csv
-                                #   sections: inputs/along_channel_data.csv   x, z, xutm, yutm, AngMd, AngMi (the
-                                #                               parameters of the file, if any, are left out)
-                                # Values that change along the channel: {points: [[km, value], ...], coordinate: km}
+                                # position and bed of the sections (null: the base case keeps its own). Three types,
+                                # each with all its options below: (*) required; the rest optional, with their default
+  # --- type: prismatic · idealised channel without a DEM (prismatic_geometry) ---------------------------------------
+  type: prismatic               # (*) prismatic, dem or files
+  length: 20000                 # (*) channel length (m), straight axis from (0, 0) eastwards (not needed with axis)
+  dx: 500                       # (*) distance between sections (m)
+  bottom_width: 300             # (*) bottom width (m)
+  bed: -5                       # (*) bed elevation (m, datum of the tide)
+  top_level: 5                  # (*) highest level of the tables (m)
+  side_slope: 0                 # horizontal / vertical; 0: rectangular sections (default 0)
+  # convergence_length: null    # width × exp(−d / convergence_length), d the distance to the mouth (m): convergent
+  #                             # estuary, bottom_width is then the width at the mouth
+  # axis: null                  # a curved axis (line or csv of points, upstream → mouth) instead of the straight one
+  # level_step: 0.05            # vertical step of the tables (m)
+  # downstream_copies: 0        # the last sections copied from the one before them
+  # check_level: null           # level of the report (m); null: top_level
+  # bottom_width, bed and side_slope can change along the channel: {points: [[km, value], ...], coordinate: km}
+  #
+  # --- type: dem · a DEM and the channel axis (build_geometry) -------------------------------------------------------
+  # type: dem
+  # dem: inputs/dem.tif         # (*) raster (GeoTIFF, VRT…) or xyz points, in the datum of the tide, bed under water
+  # axis: inputs/axis.csv       # (*) line (shp, gpkg…) or csv of points (x, y), from the upstream boundary to the
+  #                             #     mouth, inside the channel, in the coordinates of the DEM
+  # dx: 200                     # (*) distance between sections along the axis (m)
+  # half_width: 2000            # (*) profile length on each side of the axis (m): beyond the banks at top_level
+  # top_level: 5                # (*) highest level of the tables (m): above the highest water expected
+  # check_level: null           # level of the report and of the crossing check (m), e.g. a high tide; null: top_level
+  # smooth: null                # smoothing of the tables along the channel (sigma, m; 500 in the Guadalquivir);
+  #                             # null: as taken from the DEM
+  # axis_smooth: null           # smoothing of the axis for the direction of the sections (m); null: none
+  # level_step: 0.05            # vertical step of the tables (m)
+  # profile_step: null          # distance between profile points (m); null: the DEM cell (1 m for xyz points)
+  # bed_half_width: null        # search the bed only within this distance of the axis (m), e.g. to skip a dock
+  # downstream_copies: 0        # the last sections copied from the one before them (1 in the Guadalquivir)
+  #
+  # --- type: files · a geometry built elsewhere, as it is (geometry_from_files) --------------------------------------
+  # type: files
+  # cross_sections: inputs/cross-sections.csv   # (*) BARRIER's table of every section and level
+  # sections: inputs/along_channel_data.csv     # (*) one row per section with x, z, xutm, yutm, AngMd, AngMi (other
+  #                                             #     columns, the parameters, are left out)
+  # check_level: null           # level of the report (m); null: the lowest top of the tables
 parameters:                     # the calibration, on that geometry (with it they make along_channel_data.csv)
   nmann: 0.025                  # Manning n. Each parameter (nmann, Sf, kh, beta): a number, or a profile with the
                                 # positions in km to the mouth:
@@ -50,18 +73,27 @@ parameters:                     # the calibration, on that geometry (with it the
   config: {}                    # calibrated options of BARRIER's config.yaml, merged into the simulation, e.g.
                                 # {transport: {salinity: {kh_discharge_exponent: 0.8, kh_reference_discharge: 20}}}
 simulation:                     # config.yaml and boundary series of the base case (null: it keeps its own); arguments
-  start: 2020-01-01             # of new_base_case
-  end: 2020-01-15
-  tide: {amplitude: 1.0}        # level at the mouth (m): a csv (date or seconds, level), a number, or a synthetic tide
-                                # {amplitude, period_hours: 12.42, mean: 0}
-  discharge: 50                 # river discharge at the upstream boundary (m3/s): a csv (date or seconds, value) or a
-                                # number
+                                # of new_base_case. (*) required; the rest optional, with their default
+  start: 2020-01-01             # (*) start of the run (spin-up included: days for the tide, weeks or months for salt)
+  end: 2020-01-15               # (*) end of the run
+  tide: {amplitude: 1.0}        # (*) level at the mouth (m, datum of the geometry): a csv (date or seconds since start,
+                                #     level), a number, or a synthetic tide {amplitude, period_hours: 12.42, mean: 0,
+                                #     phase_deg: 0, step_minutes: 10}
+  discharge: 50                 # (*) river discharge at the upstream boundary (m3/s): a csv (date or seconds, value) or
+                                #     a number
   salinity: 36                  # sea salinity at the mouth (psu): a number or a csv (date or seconds, psu); null: no
-                                # salinity (faster, e.g. to calibrate the levels)
-  river_salinity: 0             # salinity of the river water at the upstream boundary (psu): a number or a csv.
-                                # A series of salinity needs BARRIER from the commit 994d6db (Nov 2026) on: older
-                                # builds ignore it without a warning and take its mean
-  config: {}                    # any other option of BARRIER's config.yaml, e.g. {hydrodynamics: {courant_number: 0.15}}
+                                # salinity (faster, e.g. to calibrate the levels) (default 36)
+  river_salinity: 0             # salinity of the river water at the upstream boundary (psu): a number or a csv
+                                # (default 0). A series of salinity needs BARRIER from the commit 994d6db (Nov 2026)
+                                # on: older builds ignore it without a warning and take its mean
+  # courant_number: 0.3         # Courant number; lower it (0.15) if the solution blows up
+  # timestep: 3600              # output interval (s)
+  # output_variables: null      # variables written; null: eta, level, Q, U, A, the bank coordinates and, with
+  #                             # salinity, S (Annex B of the guide)
+  # kh: 100                     # dispersion (m2/s) where along_channel_data.csv has no kh (see parameters)
+  # name: null                  # name of the run; null: the folder of the base case
+  config: {}                    # any other option of BARRIER's config.yaml, with its structure, e.g.
+                                # {hydrodynamics: {manning_eta: true, surface_gradient_method: true}}
 base_report_dir: base_report    # geometry.png, geometry_report.xlsx, sections.csv, parameters.png, signatures,
                                 # copies of files edited by hand
 # The files of the base case belong to these sections: change the sections, not the files (an edited file is written

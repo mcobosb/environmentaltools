@@ -907,6 +907,31 @@ def test_check_figures_of_the_base_case(tmp_path):
     assert (tmp_path / "zoom.png").exists()
 
 
+def test_template_lists_every_option():
+    """Each geometry type of the template lists every argument of its function, and 'simulation' every key: the
+    template is the place to see them all."""
+    import inspect
+    import re
+
+    from environmentaltools.models.barrier.base_case import SIMULATION_KEYS
+    from environmentaltools.models.barrier.geometry import NOT_IN_SECTION
+
+    text = barrier.TEMPLATE.read_text(encoding="utf-8")
+    key = re.compile(r"^\s*#?\s*([a-z_]+):", re.M)
+    geometry = text[text.index("\ngeometry:"):text.index("\nparameters:")]
+    functions = {"prismatic": barrier.prismatic_geometry, "dem": barrier.build_geometry,
+                 "files": barrier.geometry_from_files}
+    blocks = re.split(r"# --- type: ", geometry)[1:]
+    assert sorted(b.split()[0] for b in blocks) == sorted(functions)
+    for block in blocks:
+        kind = block.split()[0]
+        args = set(inspect.signature(functions[kind]).parameters) - NOT_IN_SECTION
+        args -= {"sections"} if kind != "files" else set()
+        assert set(key.findall(block)) - {"type"} == args, kind
+    simulation = text[text.index("\nsimulation:"):text.index("\nbase_report_dir:")]
+    assert SIMULATION_KEYS <= set(key.findall(simulation))
+
+
 def test_read_series_formats(tmp_path):
     (tmp_path / "dated.csv").write_text("date,level\n2020-01-01 00:00,0.5\n2020-01-01 01:00,0.7\n")
     (tmp_path / "seconds.csv").write_text(";time_seconds,discharge_m3s\n0,10\n3600,12\n")
