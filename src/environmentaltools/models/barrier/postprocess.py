@@ -10,8 +10,11 @@ output, if there is one) the folder ``postprocess_dir/<case>/`` gets:
 - ``along_channel_<variable>.png``: the variable in every section against time;
 - with a ``reference``: ``vs_<reference>.xlsx`` (differences per variable and per
   section) and ``vs_<reference>.png`` (level and salinity at a few stations).
+
+``postprocess_dir/postprocess_settings.json`` keeps the ``postprocess`` section used, to know when it changes.
 """
 
+import json
 from pathlib import Path
 
 import numpy as np
@@ -20,6 +23,18 @@ import pandas as pd
 from .read import COMPARE_TOLERANCES, compare, extract_points, read_output
 
 TIMESERIES = "timeseries.xlsx"   # written last: marks a case as postprocessed
+SETTINGS = "postprocess_settings.json"
+
+
+def _settings_file(project):
+    """``postprocess_dir/postprocess_settings.json`` with the ``postprocess`` section, written only when it changes:
+    its date tells when the settings last changed, whatever else changed in the project file."""
+    f = project.postprocess_dir / SETTINGS
+    text = json.dumps(project["postprocess"], sort_keys=True, indent=1, default=str)
+    if not f.exists() or f.read_text(encoding="utf-8") != text:
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(text, encoding="utf-8")
+    return f
 
 
 def load_points(project):
@@ -181,9 +196,9 @@ def postprocess(project, cases=None, force=False, verbose=True):
     """Postprocess the finished cases of a project that are new or were run again.
 
     A case is processed when its folder ``postprocess_dir/<case>/`` is older than its
-    result, the points file or the project file (so changing the points or the
-    settings processes everything again). An external reference output
-    (``reference: {file: …}``) is processed too.
+    result, the points file, the result of the reference case or the ``postprocess`` section of the project file
+    (so changing the points or the settings processes everything again; other changes of the project file, such as
+    a new case, do not). An external reference output (``reference: {file: …}``) is processed too.
 
     Args:
         project (BarrierProject): Project configuration.
@@ -196,7 +211,7 @@ def postprocess(project, cases=None, force=False, verbose=True):
     """
     s = project["postprocess"]
     points = load_points(project)
-    watched = [project.file, project.path(s["points"]) if isinstance(s.get("points"), str) else None]
+    watched = [_settings_file(project), project.path(s["points"]) if isinstance(s.get("points"), str) else None]
     ref_cfg = s.get("reference") or {}
     ref = None
     rows = []

@@ -641,9 +641,11 @@ First set block 4 of ``barrier.yaml``:
 
    python -m environmentaltools.models.barrier postprocess my_estuary/barrier.yaml
 
-The step ``postprocess`` (:func:`postprocess`) processes the new results only
-(and all of them again when ``barrier.yaml`` or the points file change, or
-with ``--again``). For each case it writes in ``postprocess/<case>/``:
+The step ``postprocess`` (:func:`postprocess`) processes the new results only,
+and all of them again when block 4 or the points file change (it keeps the
+block it used in ``postprocess/postprocess_settings.json``) or with
+``--again``. Other changes of ``barrier.yaml``, such as a new case, leave the
+cases already processed as they are. For each case it writes in ``postprocess/<case>/``:
 
 - ``timeseries.xlsx``: one sheet per variable (one column per point, named
   ``"<name> (km <km of the section used>)"``), the sheet ``points`` (section
@@ -708,9 +710,8 @@ same steps again (or ``all``, which runs the four in a row):
      - that case
    * - a new row
      - the new case only
-   * - block 4 (points, variables, reference)
-     - the postprocessing of every case, without running them (any change of
-       ``barrier.yaml`` does this too)
+   * - block 4 (points, variables, reference) or the points file
+     - the postprocessing of every case, without running them
 
 ``prepare`` prints why a case is created again. Cases removed from the table
 are reported, and their folders kept until you delete them. ``base --again``,

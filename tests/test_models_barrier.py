@@ -351,6 +351,24 @@ def test_workflow_prepare_run_postprocess(base_case, tmp_path, monkeypatch):
     assert list(barrier.run(project, verbose=False)["case"]) == ["rough"]
     post = barrier.postprocess(project, verbose=False).set_index("case")["status"]
     assert post["rough"] == "done"
+    assert post["ref"] == "up to date"          # the project file changed, its postprocess section did not
+
+    # a new case: only that one is postprocessed
+    time.sleep(0.05)
+    cfg["cases"]["smooth"] = {"along_channel": {"nmann": {"scale": 0.5}}}
+    f.write_text(yaml.safe_dump(cfg))
+    project = barrier.load_project(f)
+    barrier.prepare(project, verbose=False)
+    barrier.run(project, verbose=False)
+    post = barrier.postprocess(project, verbose=False).set_index("case")["status"]
+    assert post.to_dict() == {"ref": "up to date", "rough": "up to date", "smooth": "done"}
+
+    # a change of the postprocess section: every case again
+    time.sleep(0.05)
+    cfg["postprocess"]["stations_km"] = [0, 4]
+    f.write_text(yaml.safe_dump(cfg))
+    post = barrier.postprocess(barrier.load_project(f), verbose=False)
+    assert set(post["status"]) == {"done"}
 
 
 def test_project_reference_file_and_validation(base_case, tmp_path):
