@@ -851,6 +851,40 @@ def test_new_base_case_options(tmp_path, capsys):
         barrier.new_base_case(tmp_path / "d", "2020-01-01", "2020-01-03", tide=0, discharge={"amplitude": 1})
 
 
+def test_boundary_salinity_constant_or_series(tmp_path):
+    """Sea and river salinity: a number (any BARRIER) or a series written next to the tide (value = its mean); a
+    series that becomes a number removes its file."""
+    dates = pd.date_range("2020-01-01", "2020-01-03", freq="h")
+    sea = pd.Series(np.linspace(30, 36, len(dates)), index=dates)
+    case = barrier.new_base_case(tmp_path / "c", "2020-01-01", "2020-01-03", tide=0, discharge=10, salinity=sea,
+                                 river_salinity=0.6)
+    bc = barrier.read_config(case)["transport"]["salinity"]["boundary_conditions"]
+    assert bc["downstream"]["file"] == "mouth_salinity.csv" and bc["downstream"]["value"] == pytest.approx(33)
+    assert bc["upstream"]["value"] == 0.6 and not bc["upstream"]["file"]
+    written = barrier.read_csv(case / "mouth_salinity.csv")
+    assert written.iloc[0].tolist() == [0, 30] and written.iloc[-1].tolist() == [2 * 86400, 36]
+    assert barrier.input_files(case)["transport.salinity.boundary_conditions.downstream.file"].exists()
+
+    barrier.new_base_case(case, "2020-01-01", "2020-01-03", tide=0, discharge=10, salinity=36, river_salinity=sea,
+                          overwrite=True)
+    bc = barrier.read_config(case)["transport"]["salinity"]["boundary_conditions"]
+    assert bc["upstream"]["file"] == "river_salinity.csv" and not bc["downstream"]["file"]
+    assert not (case / "mouth_salinity.csv").exists() and (case / "river_salinity.csv").exists()
+
+
+def test_simulation_salinity_from_files(tmp_path):
+    (tmp_path / "sea.csv").write_text("date,psu\n2020-01-01,35\n2020-01-03,36\n")
+    sim = {"start": "2020-01-01", "end": "2020-01-03", "tide": 0, "discharge": 20, "salinity": "sea.csv",
+           "river_salinity": 0.6}
+    f = tmp_path / "barrier.yaml"
+    f.write_text(yaml.safe_dump({"base_case": "base", "cases": {"a": {}}, "simulation": sim}))
+    assert barrier.prepare_simulation(barrier.load_project(f), verbose=False)
+    assert barrier.read_csv(tmp_path / "base" / "mouth_salinity.csv").iloc[:, 1].tolist() == [35, 36]
+    assert not barrier.prepare_simulation(barrier.load_project(f), verbose=False)
+    (tmp_path / "base" / "mouth_salinity.csv").unlink()                                  # its file is watched
+    assert barrier.prepare_simulation(barrier.load_project(f), verbose=False)
+
+
 def test_read_series_formats(tmp_path):
     (tmp_path / "dated.csv").write_text("date,level\n2020-01-01 00:00,0.5\n2020-01-01 01:00,0.7\n")
     (tmp_path / "seconds.csv").write_text(";time_seconds,discharge_m3s\n0,10\n3600,12\n")

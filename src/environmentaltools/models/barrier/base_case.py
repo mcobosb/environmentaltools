@@ -18,6 +18,8 @@ import yaml
 from .config import check_config, input_files, read_config
 from .inputs import write_series
 
+#: Salinity series written by :func:`new_base_case` when the boundary salinity is a series (mouth, river).
+SALINITY_FILES = ("mouth_salinity.csv", "river_salinity.csv")
 #: Commented ``config.yaml`` written by :func:`new_base_case`.
 CONFIG_TEMPLATE = Path(__file__).with_name("config_template.yaml")
 #: Output variables of a new base case (salinity ``S`` is added when it is simulated). The bank coordinates give
@@ -70,8 +72,9 @@ def _covers(series, start, end):
     return s.index.min() <= 0 and s.index.max() >= (end - start).total_seconds()
 
 
-def new_base_case(case_dir, start, end, tide, discharge, salinity=36.0, kh=100.0, timestep=3600,
-                  courant_number=0.3, output_variables=None, name=None, config=None, overwrite=False, verbose=True):
+def new_base_case(case_dir, start, end, tide, discharge, salinity=36.0, river_salinity=0.0, kh=100.0,
+                  timestep=3600, courant_number=0.3, output_variables=None, name=None, config=None, overwrite=False,
+                  verbose=True):
     """Write a base case of BARRIER: a commented ``config.yaml`` with safe settings and the boundary series.
 
     The ``config.yaml`` (from ``config_template.yaml``) has what BARRIER needs to run and does not check: the
@@ -90,7 +93,14 @@ def new_base_case(case_dir, start, end, tide, discharge, salinity=36.0, kh=100.0
             or by seconds since ``start``, a constant, or the arguments of :func:`harmonic_tide` (e.g.
             ``{"amplitude": 1.0}``).
         discharge (pd.Series | float): River discharge at the upstream boundary (m³/s): a series or a constant.
-        salinity (float | None): Salinity of the sea (psu); ``None``: no salinity (faster, e.g. to calibrate levels).
+        salinity (float | pd.Series | None): Salinity of the sea at the mouth (psu): a constant or a series (written
+            as ``mouth_salinity.csv``); ``None``: no salinity (faster, e.g. to calibrate levels).
+        river_salinity (float | pd.Series): Salinity of the river water at the upstream boundary (psu): a constant
+            or a series (written as ``river_salinity.csv``).
+
+            BARRIER reads the salinity series only since the commit ``994d6db`` (November 2026); an older build
+            ignores them without a warning and uses ``value`` of the boundary, which is then the mean of the
+            series. A constant works with every build.
         kh (float): Longitudinal dispersion (m²/s) where ``along_channel_data.csv`` has no ``kh`` column.
         timestep (float): Output interval (s).
         courant_number (float): Courant number of the run.
@@ -114,12 +124,20 @@ def new_base_case(case_dir, start, end, tide, discharge, salinity=36.0, kh=100.0
         variables = list(output_variables)
     else:
         variables = OUTPUT_VARIABLES + (["S"] if salinity is not None else [])
+    sea, river = (36.0, 0.0) if salinity is None else (salinity, river_salinity)
+    salt = {}                                          # boundary salinity: {template key: (value, file, series)}
+    for key, value, file_name in zip(("ocean_salinity", "river_salinity"), (sea, river), SALINITY_FILES):
+        if isinstance(value, pd.Series):               # the mean, for a build that does not read the series
+            salt[key] = (float(value.mean()), file_name, value)
+        else:
+            salt[key] = (float(value), None, None)
     text = Template(CONFIG_TEMPLATE.read_text(encoding="utf-8")).substitute(
         name=name or case_dir.name, start_date=f"{start:%Y-%m-%dT%H:%M:%S}", end_date=f"{end:%Y-%m-%dT%H:%M:%S}",
         timestep=f"{timestep:g}", output_variables="[" + ", ".join(variables) + "]",
         discharge_file="discharge.csv", tide_file="tides.csv", courant_number=f"{courant_number:g}",
         salinity_enabled="true" if salinity is not None else "false", kh=f"{kh:g}",
-        ocean_salinity=f"{36.0 if salinity is None else salinity:g}")
+        **{k: repr(v) for k, (v, _, _) in salt.items()},
+        **{f"{k}_file": f or "''" for k, (_, f, _) in salt.items()})
     problems = check_config(yaml.safe_load(text))
     if problems:                                       # the template must never give one
         raise RuntimeError(f"config_template.yaml: {problems}")
@@ -135,16 +153,21 @@ def new_base_case(case_dir, start, end, tide, discharge, salinity=36.0, kh=100.0
 
     case_dir.mkdir(parents=True, exist_ok=True)
     (case_dir / "config.yaml").write_text(text, encoding="utf-8")
-    for value, file_name, names, is_tide in ((tide, "tides.csv", ("time_seconds", "level_m"), True),
-                                             (discharge, "discharge.csv", ("time_seconds", "discharge_m3s"), False)):
-        series = _series(value, start, end, tide=is_tide)
+    series_files = [(_series(tide, start, end, tide=True), "tides.csv", ("time_seconds", "level_m")),
+                    (_series(discharge, start, end), "discharge.csv", ("time_seconds", "discharge_m3s"))]
+    series_files += [(series, f, ("time_seconds", "salinity_psu")) for _, f, series in salt.values() if f]
+    for series, file_name, names in series_files:
         if not _covers(series, start, end):
             print(f"Warning: {file_name} does not cover the whole run ({start} to {end})")
         write_series(series, case_dir / file_name, start=start, names=names)
+    written = [f for _, f, _ in series_files]
+    for old in SALINITY_FILES:                         # a series that is now a constant
+        if old not in written:
+            (case_dir / old).unlink(missing_ok=True)
 
     missing = [k for k, f in input_files(case_dir, read_config(case_dir)).items() if not f.exists()]
     if verbose:
-        print(f"Base case in {case_dir}: config.yaml, tides.csv, discharge.csv"
+        print(f"Base case in {case_dir}: config.yaml, {', '.join(written)}"
               + (f"; still missing: {', '.join(missing)} (build_geometry, prismatic_geometry or the step "
                  "'geometry')" if missing else ""))
     return case_dir
@@ -179,9 +202,11 @@ def read_series(file_name):
 
 
 #: Keys of the ``simulation`` section of a project file (arguments of :func:`new_base_case`).
-SIMULATION_KEYS = {"start", "end", "tide", "discharge", "salinity", "kh", "timestep", "courant_number",
-                   "output_variables", "name", "config"}
-#: Files written by the ``simulation`` section in the base case.
+SIMULATION_KEYS = {"start", "end", "tide", "discharge", "salinity", "river_salinity", "kh", "timestep",
+                   "courant_number", "output_variables", "name", "config"}
+#: Keys of the ``simulation`` section that can be a series file (relative to the project file).
+SERIES_KEYS = ("tide", "discharge", "salinity", "river_salinity")
+#: Files written by the ``simulation`` section in the base case (and the salinity series, when given as series).
 SIMULATION_FILES = ("config.yaml", "tides.csv", "discharge.csv")
 
 
@@ -202,8 +227,8 @@ def simulation_settings(project):
     if missing:
         raise ValueError(f"simulation: missing {sorted(missing)}")
     files = {}
-    for k in ("tide", "discharge"):
-        if isinstance(cfg[k], str):
+    for k in SERIES_KEYS:
+        if isinstance(cfg.get(k), str):
             files[k] = project.path(cfg[k])
             cfg[k] = read_series(files[k])
     calibrated = (project["parameters"] or {}).get("config")
@@ -237,8 +262,12 @@ def prepare_simulation(project, force=False, verbose=True):
     ``config`` of the section ``parameters`` (calibrated options of BARRIER) is merged into ``config``, and wins
     over it. The files are written again when either of them or a series file (size and date) changes, or when
     they are missing or were edited by hand (a copy of the edited file is kept in ``base_report_dir/edited``): the
-    sections are the place to change them. Since the base case changes, :func:`~environmentaltools.models.barrier.prepare`
-    then creates the cases again.
+    sections are the place to change them. Since the base case changes,
+    :func:`~environmentaltools.models.barrier.prepare` then creates the cases again.
+
+    ``salinity`` (sea, at the mouth) and ``river_salinity`` (upstream boundary) are a number or a series file, like
+    ``tide`` and ``discharge``; a series is written as ``mouth_salinity.csv`` / ``river_salinity.csv`` and needs a
+    BARRIER build that reads it (see :func:`new_base_case`).
 
     Returns:
         bool: True if the files were written.
@@ -250,8 +279,10 @@ def prepare_simulation(project, force=False, verbose=True):
     kwargs, files = simulation_settings(project)
     base, report = project.base_case, project.path(project["base_report_dir"])
     settings = _simulation_signature_settings(project)
-    why = "forced" if force else pending(report / "simulation_signature.json", settings, files, base,
-                                         SIMULATION_FILES, report)
+    outputs = list(SIMULATION_FILES) + [f for k, f in zip(("salinity", "river_salinity"), SALINITY_FILES)
+                                        if isinstance(kwargs.get(k), pd.Series) and kwargs.get("salinity") is not None]
+    why = "forced" if force else pending(report / "simulation_signature.json", settings, files, base, outputs,
+                                         report)
     if why is None:
         if verbose:
             print(f"Simulation: up to date ({base})")
@@ -261,5 +292,5 @@ def prepare_simulation(project, force=False, verbose=True):
     new_base_case(base, overwrite=True, verbose=False, **kwargs)
     from .geometry import save_signature
 
-    save_signature(report / "simulation_signature.json", settings, files, base, SIMULATION_FILES)
+    save_signature(report / "simulation_signature.json", settings, files, base, outputs)
     return True

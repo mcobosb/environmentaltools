@@ -56,7 +56,11 @@ simulation:                     # config.yaml and boundary series of the base ca
                                 # {amplitude, period_hours: 12.42, mean: 0}
   discharge: 50                 # river discharge at the upstream boundary (m3/s): a csv (date or seconds, value) or a
                                 # number
-  salinity: 36                  # sea salinity (psu); null: no salinity (faster, e.g. to calibrate the levels)
+  salinity: 36                  # sea salinity at the mouth (psu): a number or a csv (date or seconds, psu); null: no
+                                # salinity (faster, e.g. to calibrate the levels)
+  river_salinity: 0             # salinity of the river water at the upstream boundary (psu): a number or a csv.
+                                # A series of salinity needs BARRIER from the commit 994d6db (Nov 2026) on: older
+                                # builds ignore it without a warning and take its mean
   config: {}                    # any other option of BARRIER's config.yaml, e.g. {hydrodynamics: {courant_number: 0.15}}
 base_report_dir: base_report    # geometry.png, geometry_report.xlsx, sections.csv, parameters.png, signatures,
                                 # copies of files edited by hand

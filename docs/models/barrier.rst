@@ -290,8 +290,12 @@ workflow (step 7).
 discharge (m³/s), covering the whole run; or a constant. Sources: gauging
 stations, dam releases.
 
-**The sea salinity** (psu), one value, e.g. from a buoy or Copernicus Marine
-(:doc:`environmentaltools.download <../download>`). Not needed to study only
+**The salinity at the boundaries** (psu): the sea at the mouth and the river
+water upstream, each one a value or a csv of two columns (time and psu, like
+the tide), e.g. from a buoy, a station at the mouth or Copernicus Marine
+(:doc:`environmentaltools.download <../download>`). A series needs a BARRIER
+build from the commit ``994d6db`` (November 2026) on: older builds ignore it
+without a warning (see `Annex D. Common problems`_). Not needed to study only
 the levels.
 
 **Optional.** Tributaries (hydrographs with their UTM position, written with
@@ -516,7 +520,9 @@ arguments of :func:`new_base_case`):
      end: 2008-11-30
      tide: inputs/tide.csv         # csv (date or seconds, level); a number; or {amplitude: 1.0, period_hours: 12.42}
      discharge: inputs/discharge.csv   # csv (date or seconds, m3/s) or a number
-     salinity: 36.5                # sea salinity (psu); null: no salinity (faster, to calibrate the levels)
+     salinity: inputs/mouth_salinity.csv   # sea at the mouth (psu): a number or a csv; null: no salinity (faster,
+                                           # to calibrate the levels)
+     river_salinity: 0.6           # river water upstream (psu): a number or a csv (default 0)
      config:                       # any other option of BARRIER's config.yaml
        hydrodynamics: {manning_eta: true}
 
@@ -526,7 +532,8 @@ arguments of :func:`new_base_case`):
 
 Only the simulation is written again (the geometry has not changed). The
 series files are read with :func:`read_series` and written as BARRIER wants
-them: seconds since ``start``. The ``config.yaml`` (from the template
+them: seconds since ``start`` (the salinity series as ``mouth_salinity.csv``
+and ``river_salinity.csv``, with ``value`` of the boundary set to their mean). The ``config.yaml`` (from the template
 ``config_template.yaml``) has what BARRIER needs and does not check by itself
 (see `Annex D. Common problems`_):
 
@@ -817,8 +824,10 @@ results). :func:`input_files` lists the files named by a ``config.yaml``.
        :func:`write_tributaries`.
    * - Salinity at the boundaries, initial salinity
        (``transport.salinity...``)
-     - A constant (``value``) or a series file; ``initial_file`` for a
-       non-uniform initial state.
+     - A constant (``value``) or a series file (``file``: ``seconds, psu``;
+       read only by BARRIER from the commit ``994d6db`` on);
+       ``initial_file`` for a non-uniform initial state (read, but not used,
+       by the builds of November 2026: the run starts fresh).
    * - Temperature, heat flux, sediment (``transport.temperature``,
        ``transport.sediment``)
      - Series and properties files (only if those modules are enabled).
@@ -988,6 +997,13 @@ boundary sections, "Total computation time: 0.00 s"): the TVD limiter is
 disabled, which is BARRIER's default (:func:`new_base_case` enables it). Set
 ``hydrodynamics.tvd_limiter.enabled: true``. ``prepare`` warns about it
 (``Warning: hydrodynamics.tvd_limiter.enabled is not true … (cases: …)``).
+
+**A salinity series at a boundary has no effect** (the salinity there stays
+at one value): the BARRIER build is older than the commit ``994d6db``, which
+added the reader of ``transport.salinity.boundary_conditions.*.file``. Those
+builds read the name and ignore the file without a warning, and use ``value``
+(the mean of the series when the workflow writes it). Use a newer build, or a
+constant.
 
 **The salt does not change the flow**: ``transport.salinity.beta`` is 0,
 BARRIER's default (the salt is a passive tracer). :func:`new_base_case` sets
