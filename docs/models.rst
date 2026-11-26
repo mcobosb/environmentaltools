@@ -164,10 +164,13 @@ M. Cobos. The whole workflow runs from one project file, ``barrier.yaml``
 runs an idealised channel as it comes), in four blocks:
 
 1. **The model**: the base case (a folder with BARRIER's ``config.yaml`` and
-   its CSV files), written from the sections ``geometry`` (a DEM and a channel
-   axis, ``build_geometry``, or an idealised channel, ``prismatic_geometry``)
-   and ``simulation`` (``new_base_case``: period, tide, discharge, salinity),
-   or brought from an existing model.
+   its CSV files), written from the sections ``geometry`` (the shape of the
+   channel: a DEM and a channel axis, ``build_geometry``, an idealised
+   channel, ``prismatic_geometry``, or the files of a geometry built
+   elsewhere, ``geometry_from_files``), ``parameters`` (the calibration on
+   that geometry: Manning n, Kh, Sf, β, ``apply_parameters``) and
+   ``simulation`` (``new_base_case``: period, tide, discharge, salinity), or
+   brought from an existing model.
 2. **The cases**: the base case with changes, in an Excel table
    (``cases_file``): one row per case and one column per change (e.g.
    ``along_channel.nmann.scale``, ``hydrodynamics.courant_number``,
@@ -181,7 +184,7 @@ so it works for any channel::
     from environmentaltools.models import barrier
 
     project = barrier.load_project("barrier.yaml")
-    barrier.prepare_base(project)  # 1. the base case (sections geometry and simulation)
+    barrier.prepare_base(project)  # 1. the base case (sections geometry, parameters and simulation)
     barrier.prepare(project)       # 2. create/update the cases + overview to review them
     barrier.run(project)           # 3. run the cases without result
     barrier.postprocess(project)   # 4. series at points, figures, comparison with a reference
@@ -234,7 +237,11 @@ Step by step from scratch, from compiling BARRIER to analysing the results
    fix_cross_sections
    build_geometry
    prismatic_geometry
+   geometry_from_files
    prepare_geometry
+   apply_parameters
+   read_profile
+   prepare_parameters
    new_base_case
    harmonic_tide
    read_series

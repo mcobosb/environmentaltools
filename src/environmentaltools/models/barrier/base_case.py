@@ -206,7 +206,18 @@ def simulation_settings(project):
         if isinstance(cfg[k], str):
             files[k] = project.path(cfg[k])
             cfg[k] = read_series(files[k])
+    calibrated = (project["parameters"] or {}).get("config")
+    if calibrated:                                     # calibrated options of BARRIER (section parameters)
+        from ..swan.config import deep_merge
+
+        cfg["config"] = deep_merge(cfg.get("config") or {}, calibrated)
     return cfg, files
+
+
+def _simulation_signature_settings(project):
+    """What the signature of the ``simulation`` section depends on: the section and ``parameters.config``."""
+    calibrated = (project["parameters"] or {}).get("config")
+    return {**project["simulation"], "parameters.config": calibrated} if calibrated else project["simulation"]
 
 
 def prepare_simulation(project, force=False, verbose=True):
@@ -223,9 +234,10 @@ def prepare_simulation(project, force=False, verbose=True):
           salinity: 36.5
           config: {hydrodynamics: {manning_eta: true}}
 
-    The files are written again when the section or a series file (size and date) changes, or when they are
-    missing or were edited by hand (a copy of the edited file is kept in ``base_report_dir/edited``): the section
-    is the place to change them. Since the base case changes, :func:`~environmentaltools.models.barrier.prepare`
+    ``config`` of the section ``parameters`` (calibrated options of BARRIER) is merged into ``config``, and wins
+    over it. The files are written again when either of them or a series file (size and date) changes, or when
+    they are missing or were edited by hand (a copy of the edited file is kept in ``base_report_dir/edited``): the
+    sections are the place to change them. Since the base case changes, :func:`~environmentaltools.models.barrier.prepare`
     then creates the cases again.
 
     Returns:
@@ -237,7 +249,8 @@ def prepare_simulation(project, force=False, verbose=True):
 
     kwargs, files = simulation_settings(project)
     base, report = project.base_case, project.path(project["base_report_dir"])
-    why = "forced" if force else pending(report / "simulation_signature.json", project["simulation"], files, base,
+    settings = _simulation_signature_settings(project)
+    why = "forced" if force else pending(report / "simulation_signature.json", settings, files, base,
                                          SIMULATION_FILES, report)
     if why is None:
         if verbose:
@@ -248,5 +261,5 @@ def prepare_simulation(project, force=False, verbose=True):
     new_base_case(base, overwrite=True, verbose=False, **kwargs)
     from .geometry import save_signature
 
-    save_signature(report / "simulation_signature.json", project["simulation"], files, base, SIMULATION_FILES)
+    save_signature(report / "simulation_signature.json", settings, files, base, SIMULATION_FILES)
     return True

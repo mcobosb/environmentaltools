@@ -2,8 +2,8 @@
 # BARRIER PROJECT (environmentaltools.models.barrier): everything the workflow needs is in this file, in four blocks.
 # Relative paths are relative to this file. Each step only does what is pending, so any of them can be run again:
 #
-#   python -m environmentaltools.models.barrier base barrier.yaml          1. THE MODEL: base case from 'geometry' and
-#                                                                              'simulation'
+#   python -m environmentaltools.models.barrier base barrier.yaml          1. THE MODEL: base case from 'geometry',
+#                                                                              'parameters' and 'simulation'
 #   python -m environmentaltools.models.barrier prepare barrier.yaml       2. THE CASES: one folder per case; review
 #                                                                              cases/cases_overview.xlsx
 #   python -m environmentaltools.models.barrier run barrier.yaml           3. THE RUNS: BARRIER in the cases without result
@@ -20,7 +20,8 @@
 
 # --- 1. THE MODEL: the base case, the starting point of every case ---------------------------------------------------
 base_case: base_case            # folder with BARRIER's config.yaml and the files it names
-geometry:                       # cross-sections.csv and along_channel_data.csv of the base case (null: it keeps its own)
+geometry:                       # the shape and position of the channel: cross-sections.csv of the base case and the
+                                # position and bed of the sections (null: the base case keeps its own)
   type: prismatic               # idealised channel (rectangular if side_slope is 0, else trapezoidal); arguments of
   length: 20000                 # prismatic_geometry. For a real channel, a DEM and the channel axis (build_geometry):
   dx: 500                       #   type: dem
@@ -28,11 +29,26 @@ geometry:                       # cross-sections.csv and along_channel_data.csv 
   side_slope: 0                 #   axis: inputs/axis.shp       line (or csv of points) from the upstream boundary to
   bed: -5                       #                               the mouth, inside the channel
   top_level: 5                  #   dx: 200                     distance between sections (m)
-  nmann: 0.025                  #   half_width: 2000            profile length on each side of the axis (m)
+                                #   half_width: 2000            profile length on each side of the axis (m)
                                 #   top_level: 5                highest level of the tables (m)
                                 #   smooth: 500                 smoothing of the tables along the channel (m)
                                 #   check_level: 2              level of the report and of the crossing check (m)
+                                # or a geometry built elsewhere, as it is (geometry_from_files):
+                                #   type: files
+                                #   cross_sections: inputs/cross-sections.csv
+                                #   sections: inputs/along_channel_data.csv   x, z, xutm, yutm, AngMd, AngMi (the
+                                #                               parameters of the file, if any, are left out)
                                 # Values that change along the channel: {points: [[km, value], ...], coordinate: km}
+parameters:                     # the calibration, on that geometry (with it they make along_channel_data.csv)
+  nmann: 0.025                  # Manning n. Each parameter (nmann, Sf, kh, beta): a number, or a profile with the
+                                # positions in km to the mouth:
+                                #   {points: [[0, 70], [17, 70], [19, 250]]}     linear interpolation
+                                #   {steps: [[0, 70], [18, 250]]}                piecewise constant, from each km
+                                #   {file: inputs/nmann.csv}                     csv of km and value (long profiles)
+                                #   sigma: 5                                     Gaussian smoothing (in sections)
+                                # Not given: nmann 0.03, Sf 1, beta 1; kh left out (transport.salinity.dispersion_kh)
+  config: {}                    # calibrated options of BARRIER's config.yaml, merged into the simulation, e.g.
+                                # {transport: {salinity: {kh_discharge_exponent: 0.8, kh_reference_discharge: 20}}}
 simulation:                     # config.yaml and boundary series of the base case (null: it keeps its own); arguments
   start: 2020-01-01             # of new_base_case
   end: 2020-01-15
@@ -42,9 +58,12 @@ simulation:                     # config.yaml and boundary series of the base ca
                                 # number
   salinity: 36                  # sea salinity (psu); null: no salinity (faster, e.g. to calibrate the levels)
   config: {}                    # any other option of BARRIER's config.yaml, e.g. {hydrodynamics: {courant_number: 0.15}}
-base_report_dir: base_report    # geometry.png, geometry_report.xlsx, signatures, copies of files edited by hand
+base_report_dir: base_report    # geometry.png, geometry_report.xlsx, sections.csv, parameters.png, signatures,
+                                # copies of files edited by hand
 # The files of the base case belong to these sections: change the sections, not the files (an edited file is written
-# again; a copy is kept in base_report/edited). Manning and Kh are calibrated with the cases (block 2).
+# again; a copy is kept in base_report/edited). The parameters are calibrated with the cases (block 2); once a
+# calibration is closed, its values go in 'parameters': the base case is then the calibrated model and the cases
+# are changes of it.
 
 
 # --- 2. THE CASES: the base case with changes ------------------------------------------------------------------------

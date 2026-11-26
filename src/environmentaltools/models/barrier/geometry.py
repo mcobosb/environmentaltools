@@ -1,7 +1,8 @@
 """Geometry of a BARRIER channel from a DEM (raster or xyz points) and a channel axis.
 
 Builds the two geometry files of a case, ``cross-sections.csv`` and ``along_channel_data.csv``, from a DEM and an
-axis (:func:`build_geometry`) or for an idealised rectangular or trapezoidal channel (:func:`prismatic_geometry`)::
+axis (:func:`build_geometry`), for an idealised rectangular or trapezoidal channel (:func:`prismatic_geometry`) or
+from the files of a geometry built elsewhere (:func:`geometry_from_files`)::
 
     cs, along, report = barrier.build_geometry("dem.tif", "axis.shp", dx=200, half_width=2000, top_level=5,
                                                out_dir="base_case")
@@ -31,6 +32,9 @@ from .read import distance_to_mouth
 
 #: Columns of ``along_channel_data.csv`` in the order BARRIER reads them (by position, not by name).
 ALONG_COLUMNS = ["x", "z", "nmann", "xutm", "yutm", "AngMd", "AngMi", "beta", "Sf", "kh"]
+#: Columns of ``along_channel_data.csv`` that belong to the geometry: position, bed and direction of each section
+#: (the rest are the parameters, see :mod:`~environmentaltools.models.barrier.parameters`).
+GEOMETRY_COLUMNS = ["x", "z", "xutm", "yutm", "AngMd", "AngMi"]
 #: Suffixes read as xyz points (anything else is opened as a raster).
 XYZ_SUFFIXES = (".xyz", ".csv", ".txt", ".dat")
 
@@ -347,12 +351,15 @@ def crossing_sections(sections, cs, level=None):
             if lines[i] is not None and lines[i + 1] is not None and lines[i].intersects(lines[i + 1])]
 
 
-def _finish(cs, sections, top_level, check_level, nmann, kh, out_dir, verbose, open_end=None, bed_offset=None):
-    """Along-channel table, report, warnings and files of a geometry (shared by :func:`build_geometry` and
-    :func:`prismatic_geometry`)."""
+def _finish(cs, sections, top_level, check_level, nmann, kh, out_dir, verbose, open_end=None, bed_offset=None,
+            bed=None):
+    """Along-channel table, report, warnings and files of a geometry (shared by :func:`build_geometry`,
+    :func:`prismatic_geometry` and :func:`geometry_from_files`). ``bed``: the bed of each section as given (else the
+    lowest ``z`` of its table)."""
     open_end = pd.Series(False, index=sections["x"]) if open_end is None else open_end
     bed_offset = pd.Series(0.0, index=sections["x"]) if bed_offset is None else bed_offset
-    beds = cs.groupby("x", sort=True)["z"].first()
+    beds = cs.groupby("x", sort=True)["z"].first() if bed is None else \
+        pd.Series(np.asarray(bed, dtype=float), index=sections["x"].to_numpy())
     along = pd.DataFrame({"x": sections["x"], "z": sections["x"].map(beds), "nmann": float(nmann),
                           "xutm": sections["xutm"], "yutm": sections["yutm"], "AngMd": sections["AngMd"],
                           "AngMi": sections["AngMi"], "beta": 1.0, "Sf": 1.0})
@@ -540,6 +547,48 @@ def prismatic_geometry(length=None, dx=None, bottom_width=None, side_slope=0.0, 
     return _finish(cs, sections, top_level, check_level, nmann, kh, out_dir, verbose)
 
 
+def geometry_from_files(cross_sections, sections, check_level=None, nmann=0.03, kh=None, out_dir=None,
+                        verbose=True):
+    """Geometry of a channel already built elsewhere: its ``cross-sections.csv`` and the position of its sections.
+
+    The tables and the sections are taken as they are (every digit, same order), e.g. those of a calibrated model,
+    and checked as a new geometry (report and warnings of :func:`build_geometry`).
+
+    Args:
+        cross_sections (str | Path | pd.DataFrame): ``cross-sections.csv`` (:data:`CROSS_SECTION_COLUMNS`).
+        sections (str | Path | pd.DataFrame): One row per section with ``x``, ``z`` (bed), ``xutm``, ``yutm``,
+            ``AngMd`` and ``AngMi``, e.g. the ``along_channel_data.csv`` of a case (its other columns, the
+            parameters, are left out).
+        check_level (float | None): Level of the report and of the crossing check (m); ``None``: the lowest top of
+            the tables, so that every section has a value.
+        nmann, kh, out_dir: See :func:`build_geometry`.
+
+    Returns:
+        tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]: ``cross_sections``, ``along_channel`` and ``report``, as
+        :func:`build_geometry` (without ``open_end``: there is no profile).
+    """
+    from .inputs import read_csv
+
+    cs = cross_sections.copy() if isinstance(cross_sections, pd.DataFrame) else read_csv(cross_sections)
+    sec = sections.copy() if isinstance(sections, pd.DataFrame) else read_csv(sections)
+    missing = [c for c in GEOMETRY_COLUMNS if c not in sec]
+    if missing:
+        raise ValueError(f"sections: missing columns {missing} (needs {GEOMETRY_COLUMNS})")
+    missing = [c for c in CROSS_SECTION_COLUMNS if c not in cs]
+    if missing:
+        raise ValueError(f"cross_sections: missing columns {missing}")
+    sec = sec.reset_index(drop=True)
+    in_tables, in_sections = set(cs["x"]), set(sec["x"])
+    if in_tables != in_sections:
+        raise ValueError(f"cross_sections and sections do not have the same sections: "
+                         f"{len(in_sections - in_tables)} only in sections, {len(in_tables - in_sections)} only in "
+                         "cross_sections")
+    if check_level is None:
+        check_level = float((cs["z"] + cs["eta"]).groupby(cs["x"]).max().min())
+    return _finish(cs, sec[["x", "xutm", "yutm", "AngMd", "AngMi"]], None, check_level, nmann, kh, out_dir,
+                   verbose, bed=sec["z"])
+
+
 def _channel_colours(bed, top):
     """Colours of the DEM in :func:`plot_geometry`: from the lowest bed to the top level (higher ground saturates),
     blues below 0 m (the datum of the tide) and greens to browns above it."""
@@ -644,9 +693,12 @@ def plot_geometry(cs, along, dem=None, examples=4, top_level=None, file_name=Non
 
 
 #: Function of each ``type`` of the ``geometry`` section of a project file.
-GEOMETRY_TYPES = {"dem": "build_geometry", "prismatic": "prismatic_geometry"}
+GEOMETRY_TYPES = {"dem": "build_geometry", "prismatic": "prismatic_geometry", "files": "geometry_from_files"}
 #: Keys of the ``geometry`` section that are files (relative to the project file).
-GEOMETRY_FILES = ("dem", "axis")
+GEOMETRY_FILES = ("dem", "axis", "cross_sections", "sections")
+#: Arguments of the geometry functions that do not go in the ``geometry`` section: the parameters go in the section
+#: ``parameters``, and the files are written by the workflow.
+NOT_IN_SECTION = {"nmann", "kh", "out_dir", "verbose"}
 
 
 def geometry_settings(project):
@@ -665,7 +717,10 @@ def geometry_settings(project):
     if kind not in GEOMETRY_TYPES:
         raise ValueError(f"geometry: 'type' must be one of {sorted(GEOMETRY_TYPES)} (got {kind!r})")
     func = globals()[GEOMETRY_TYPES[kind]]
-    allowed = set(inspect.signature(func).parameters) - {"sections", "out_dir", "verbose"}
+    params = [k for k in ("nmann", "kh") if k in cfg]
+    if params:
+        raise ValueError(f"geometry: {params} go in the section 'parameters', not in 'geometry'")
+    allowed = set(inspect.signature(func).parameters) - NOT_IN_SECTION - ({"sections"} if kind != "files" else set())
     unknown = set(cfg) - allowed
     if unknown:
         raise ValueError(f"geometry ({kind}): unknown keys {sorted(unknown)}; use {sorted(allowed)}")
@@ -710,7 +765,7 @@ def pending(signature, settings, inputs, base, outputs, report_dir=None):
         settings (dict): The section.
         inputs (dict): ``{key: Path}`` of its input files (size and date are compared).
         base (Path): Base case folder.
-        outputs (list[str]): Files of the base case written by the section.
+        outputs (list[str]): Files written by the section, relative to the base case (``../`` for those outside it).
         report_dir (Path | None): A file edited by hand is copied to ``report_dir/edited`` before it is replaced.
 
     Returns:
@@ -729,15 +784,15 @@ def pending(signature, settings, inputs, base, outputs, report_dir=None):
         if _canon(stamps.get(k)) != _canon((saved.get("inputs") or {}).get(k)):
             return f"the file of '{k}' changed"
     for name in outputs:
-        f = Path(base) / name
+        f, short = Path(base) / name, Path(name).name
         if not f.exists():
-            return f"{name} is missing in the base case"
+            return f"{short} is missing" + (" in the base case" if Path(name).parent == Path(".") else "")
         if _sha1(f) != (saved.get("outputs") or {}).get(name):
             if report_dir is not None:
                 (Path(report_dir) / "edited").mkdir(parents=True, exist_ok=True)
-                shutil.copy2(f, Path(report_dir) / "edited" / name)
-                return f"{name} of the base case was edited by hand (copy in {Path(report_dir) / 'edited'})"
-            return f"{name} of the base case was edited by hand"
+                shutil.copy2(f, Path(report_dir) / "edited" / short)
+                return f"{short} of the base case was edited by hand (copy in {Path(report_dir) / 'edited'})"
+            return f"{short} of the base case was edited by hand"
     return None
 
 
@@ -753,8 +808,9 @@ def save_signature(signature, settings, inputs, base, outputs):
 def prepare_geometry(project, force=False, verbose=True):
     """Build the geometry of the base case from the ``geometry`` section of the project file, if it is pending.
 
-    The section holds ``type`` (``dem``: :func:`build_geometry`; ``prismatic``: :func:`prismatic_geometry`) and the
-    arguments of that function, with the files (``dem``, ``axis``) relative to the project file::
+    The section holds ``type`` (``dem``: :func:`build_geometry`; ``prismatic``: :func:`prismatic_geometry`;
+    ``files``: :func:`geometry_from_files`) and the arguments of that function, with the files (``dem``, ``axis``,
+    ``cross_sections``, ``sections``) relative to the project file::
 
         geometry:
           type: dem
@@ -765,11 +821,19 @@ def prepare_geometry(project, force=False, verbose=True):
           top_level: 5
           smooth: 500
 
-    ``cross-sections.csv`` and ``along_channel_data.csv`` are written in the base case (with the names of its
-    ``config.yaml``, if it has one), so :func:`~environmentaltools.models.barrier.prepare` then creates the cases
-    again. ``base_report_dir`` gets ``geometry.png`` (:func:`plot_geometry`), ``geometry_report.xlsx`` (the report)
-    and ``geometry_signature.json``. The geometry is built again only when the section, the DEM or the axis (size
-    and date) changed, or when the files of the base case are missing or were edited by hand (see :func:`pending`).
+        geometry:                       # a geometry built elsewhere
+          type: files
+          cross_sections: ../model/cross-sections.csv
+          sections: ../model/along_channel_data.csv     # only x, z, xutm, yutm, AngMd and AngMi are taken
+
+    The geometry is only the shape and position of the channel: Manning n, Kh, Sf and β go in the section
+    ``parameters`` (:func:`~environmentaltools.models.barrier.prepare_parameters`). ``cross-sections.csv`` is
+    written in the base case (with the name of its ``config.yaml``, if it has one) and the position and bed of the
+    sections (:data:`GEOMETRY_COLUMNS`) in ``base_report_dir/sections.csv``, from which
+    :func:`~environmentaltools.models.barrier.prepare_parameters` writes ``along_channel_data.csv``.
+    ``base_report_dir`` also gets ``geometry.png`` (:func:`plot_geometry`), ``geometry_report.xlsx`` (the report)
+    and ``geometry_signature.json``. The geometry is built again only when the section or one of its files (size
+    and date) changed, or when its files are missing or were edited by hand (see :func:`pending`).
 
     Args:
         project (BarrierProject): Project configuration.
@@ -783,10 +847,10 @@ def prepare_geometry(project, force=False, verbose=True):
     kind, func, kwargs = geometry_settings(project)
     base, report_dir = project.base_case, project.path(project["base_report_dir"])
     names = _geometry_files(base)
+    outputs = [names["cross_sections_file"], sections_file(project, relative=True)]
     inputs = {k: kwargs[k] for k in GEOMETRY_FILES if isinstance(kwargs.get(k), Path)}
     signature = report_dir / "geometry_signature.json"
-    why = "forced" if force else pending(signature, project["geometry"], inputs, base, list(names.values()),
-                                         report_dir)
+    why = "forced" if force else pending(signature, project["geometry"], inputs, base, outputs, report_dir)
     if why is None:
         if verbose:
             print(f"Geometry: up to date ({base})")
@@ -796,9 +860,9 @@ def prepare_geometry(project, force=False, verbose=True):
 
     cs, along, report = func(**kwargs, verbose=verbose)
     base.mkdir(parents=True, exist_ok=True)
-    write_csv(cs, base / names["cross_sections_file"])
-    write_csv(along, base / names["along_channel_file"])
     report_dir.mkdir(parents=True, exist_ok=True)
+    write_csv(cs, base / names["cross_sections_file"])
+    write_csv(along[GEOMETRY_COLUMNS], sections_file(project))
 
     import matplotlib.pyplot as plt
 
@@ -816,30 +880,45 @@ def prepare_geometry(project, force=False, verbose=True):
         "area_jump": "Change of the area from the previous section, |Δ ln A| (large jumps: use smooth)",
         "open_end": "The water reaches the end of the profile or a gap of the DEM at top_level",
         "crosses_next": "The wet line at check_level crosses the next section",
-        "files": f"{names['cross_sections_file']} and {names['along_channel_file']} in {base}",
+        "files": f"{names['cross_sections_file']} in {base}; position and bed of the sections in "
+                 f"{sections_file(project)} (the step base adds the parameters to write "
+                 f"{names['along_channel_file']})",
     })
-    save_signature(signature, project["geometry"], inputs, base, list(names.values()))
+    save_signature(signature, project["geometry"], inputs, base, outputs)
     return report
 
 
+def sections_file(project, relative=False):
+    """``base_report_dir/sections.csv``: position and bed of the sections written by :func:`prepare_geometry`
+    (:data:`GEOMETRY_COLUMNS`); ``relative``: as a path relative to the base case."""
+    import os
+
+    f = project.path(project["base_report_dir"]) / "sections.csv"
+    return Path(os.path.relpath(f, project.base_case)).as_posix() if relative else f
+
+
 def prepare_base(project, force=False, verbose=True):
-    """Step ``base`` of the workflow: the base case from the sections ``geometry`` and ``simulation`` of the
-    project file, each one only if it is in the project and something changed (:func:`prepare_geometry`,
-    :func:`~environmentaltools.models.barrier.prepare_simulation`). Without either section the base case is used
-    as it is.
+    """Step ``base`` of the workflow: the base case from the sections ``geometry``, ``parameters`` and
+    ``simulation`` of the project file, in this order, each one only if it is in the project and something changed
+    (:func:`prepare_geometry`, :func:`~environmentaltools.models.barrier.prepare_parameters`,
+    :func:`~environmentaltools.models.barrier.prepare_simulation`). Without any of them the base case is used as it
+    is.
 
     Args:
         project (BarrierProject): Project configuration.
-        force (bool): Write both again anyway.
+        force (bool): Write everything again anyway.
 
     Returns:
         bool: True if a file of the base case was written.
     """
     from .base_case import prepare_simulation
+    from .parameters import prepare_parameters
 
-    if not project["geometry"] and not project["simulation"]:
+    if not (project["geometry"] or project["parameters"] or project["simulation"]):
         if verbose:
-            print("No 'geometry' nor 'simulation' section in the project file: the base case is used as it is")
+            print("No 'geometry', 'parameters' nor 'simulation' section in the project file: the base case is used "
+                  "as it is")
         return False
     built = prepare_geometry(project, force, verbose) is not None
+    built = prepare_parameters(project, force, verbose) or built
     return prepare_simulation(project, force, verbose) or built

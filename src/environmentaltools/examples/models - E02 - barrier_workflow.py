@@ -5,11 +5,12 @@ Start a project with ``python -m environmentaltools.models.barrier new <folder>`
 ``<folder>/cases.xlsx`` (two example cases) and the empty ``<folder>/inputs/``. The project file is the only
 file to edit:
 
-1. **The model**, the base case every case starts from: the sections ``geometry`` (a DEM and the
-   channel axis, or an idealised channel) and ``simulation`` (period, tide, discharge, salinity) write
-   it in ``base_case/`` (step ``base``). An existing base case (a folder with BARRIER's ``config.yaml``
-   and its CSV files) can be used instead, without those sections: check its cross-section tables
-   once (step 0 below).
+1. **The model**, the base case every case starts from: the sections ``geometry`` (the shape of the
+   channel: a DEM and the channel axis, an idealised channel, or the files of a geometry built
+   elsewhere), ``parameters`` (the calibration on it: Manning n, Kh, Sf, β) and ``simulation``
+   (period, tide, discharge, salinity) write it in ``base_case/`` (step ``base``). An existing base
+   case (a folder with BARRIER's ``config.yaml`` and its CSV files) can be used instead, without those
+   sections: check its cross-section tables once (step 0 below).
 2. **The cases**: ``cases.xlsx`` (``cases_file``), one row per case and one column per change of the
    base case, e.g. ``along_channel.nmann.scale`` or ``hydrodynamics.courant_number``; an empty cell
    means "as in the base case". ``new`` writes it with two examples and a legend (if it is missing, the
@@ -50,7 +51,7 @@ barrier.write_series(tide, "base_case/tides.csv", start=start, names=("time_seco
 
 project = barrier.load_project("barrier.yaml")
 
-# 1. BASE: the base case from the sections geometry and simulation (nothing to do without them)
+# 1. BASE: the base case from the sections geometry, parameters and simulation (nothing to do without them)
 barrier.prepare_base(project)
 
 # 2. PREPARE: one folder per case + cases_overview.xlsx (base case and cases side by side, changes in

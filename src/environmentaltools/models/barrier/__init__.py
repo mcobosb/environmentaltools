@@ -10,11 +10,14 @@ river, over weeks to years, where the cross-section average is enough. It does
 not resolve lateral or vertical structure (stratification, secondary currents).
 
 Geometry: ``cross-sections.csv`` and ``along_channel_data.csv`` from a DEM (raster or xyz points) and a channel
-axis with :func:`build_geometry`, or for an idealised channel with :func:`prismatic_geometry`; from the project file
-(section ``geometry``) with :func:`prepare_geometry`.
+axis with :func:`build_geometry`, for an idealised channel with :func:`prismatic_geometry`, or from a geometry built
+elsewhere with :func:`geometry_from_files`; from the project file (section ``geometry``) with
+:func:`prepare_geometry`.
+Calibration parameters (Manning n, Kh, Sf, β and calibrated options of ``config.yaml``), kept apart from the
+geometry: :func:`apply_parameters`; from the project file (section ``parameters``) with :func:`prepare_parameters`.
 Starter base case (commented ``config.yaml`` with safe settings and the boundary series): :func:`new_base_case`; from
-the project file (section ``simulation``) with :func:`prepare_simulation`. Both sections are the step ``base``
-(:func:`prepare_base`).
+the project file (section ``simulation``) with :func:`prepare_simulation`. The three sections are the step
+``base`` (:func:`prepare_base`).
 
 Workflow, from one project file (start from ``barrier_template.yaml`` in this folder):
 a base case (a folder with BARRIER's ``config.yaml`` and its CSV files) and a table of
@@ -42,9 +45,11 @@ from .config import (TEMPLATE, BarrierProject, check_config, input_files, load_p
                      read_config, start_date, write_config)
 from .inputs import (CROSS_SECTION_COLUMNS, MONOTONIC, check_cross_sections, fix_cross_sections, read_csv,
                      section_profile, set_section_parameter, write_csv, write_series, write_tributaries)
-from .geometry import (ALONG_COLUMNS, build_geometry, copy_downstream, crossing_sections, plot_geometry,
-                       prepare_base, prepare_geometry, prismatic_geometry, read_axis,
-                       read_xyz, sample_profiles, section_lines, section_points, section_table, smooth_sections)
+from .geometry import (ALONG_COLUMNS, GEOMETRY_COLUMNS, build_geometry, copy_downstream, crossing_sections,
+                       geometry_from_files, plot_geometry, prepare_base, prepare_geometry, prismatic_geometry,
+                       read_axis, read_xyz, sample_profiles, section_lines, section_points, section_table,
+                       smooth_sections)
+from .parameters import PARAMETER_COLUMNS, apply_parameters, prepare_parameters, read_profile
 from .base_case import harmonic_tide, new_base_case, prepare_simulation, read_series
 from .cases import (cases_overview, cases_to_table, create_case, folder_signature, prepare, write_cases_table,
                     write_overview)
@@ -61,7 +66,8 @@ __all__ = [
     "section_profile", "set_section_parameter", "check_cross_sections", "fix_cross_sections",
     "ALONG_COLUMNS", "read_axis", "read_xyz", "section_lines", "section_points", "sample_profiles", "section_table",
     "smooth_sections", "copy_downstream", "crossing_sections", "build_geometry", "prismatic_geometry",
-    "plot_geometry", "prepare_geometry",
+    "geometry_from_files", "GEOMETRY_COLUMNS", "plot_geometry", "prepare_geometry",
+    "PARAMETER_COLUMNS", "apply_parameters", "read_profile", "prepare_parameters",
     "new_base_case", "harmonic_tide", "read_series", "prepare_simulation", "prepare_base",
     "create_case", "prepare", "cases_overview", "write_overview", "folder_signature",
     "barrier_executable", "first_nan_time", "has_time_steps", "is_readable", "run_case", "run",

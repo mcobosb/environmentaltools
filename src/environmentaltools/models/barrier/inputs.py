@@ -124,8 +124,8 @@ def section_profile(x, value=None, points=None, steps=None, sigma=None, mode="re
     Args:
         x (array_like): Section positions (m, from the upstream boundary).
         value (float | None): Constant value.
-        points (list[tuple[float, float]] | None): ``(x, value)`` pairs, linearly interpolated
-            (constant beyond the ends).
+        points (list[tuple[float, float]] | None): ``(x, value)`` pairs in any order, linearly
+            interpolated (constant beyond the ends).
         steps (list[tuple[float, float]] | None): ``(x_from, value)`` pairs, piecewise constant:
             each value applies from its ``x_from`` to the next one (sorted by ``x_from``).
         sigma (float | None): Standard deviation of the Gaussian smoothing, in number of
@@ -142,7 +142,8 @@ def section_profile(x, value=None, points=None, steps=None, sigma=None, mode="re
         out = np.full(x.shape, float(value))
     elif points is not None:
         xp, fp = np.asarray(points, dtype=float).T
-        out = np.interp(x, xp, fp)
+        order = np.argsort(xp, kind="stable")          # np.interp needs them increasing (e.g. km listed upstream)
+        out = np.interp(x, xp[order], fp[order])
     else:
         xs, vs = np.asarray(sorted(steps), dtype=float).T
         out = vs[np.clip(np.searchsorted(xs, x, side="right") - 1, 0, None)]

@@ -91,9 +91,9 @@ The steps at a glance
      - ``base``
      - ``geometry.png``, ``geometry_report.xlsx``
    * - 7
-     - `Step 7. Set the simulation`_
-     - section ``simulation``; ``base``
-     - ``base_case/config.yaml``, the warnings
+     - `Step 7. Set the parameters and the simulation`_
+     - sections ``parameters`` and ``simulation``; ``base``
+     - ``parameters.png``, ``base_case/config.yaml``, the warnings
    * - 8
      - `Step 8. Define the cases`_
      - edit ``cases.xlsx``
@@ -331,14 +331,18 @@ relative to the project file):
      top_level: 5        # highest level of the tables (m): above the highest water expected
      check_level: 2      # level of the report and of the crossing check (m), e.g. the highest tide
      smooth: 500         # smoothing of the tables along the channel (m); null: as taken from the DEM
-     nmann: 0.03         # Manning n of every section, to be calibrated (step 8)
 
 Other options: ``axis_smooth`` (m, smoothing of the axis for the direction of
 the sections), ``level_step`` (vertical step of the tables, 0.05 m),
 ``bed_half_width`` (search the bed only near the axis, e.g. to skip a deeper
 dock), ``downstream_copies`` (the last sections copied from the one before
-them), ``kh`` (dispersion of every section). Values that change along the
-channel take ``{points: [[km, value], ...], coordinate: km}``.
+them). Values that change along the channel take
+``{points: [[km, value], ...], coordinate: km}``.
+
+The geometry is only the shape and the position of the channel. Manning n, Kh,
+``Sf`` and β, which BARRIER reads from the same file
+(``along_channel_data.csv``), are the calibration and go in the section
+``parameters`` (step 7).
 
 **Without a DEM** (theoretical studies, sensitivity tests, a first model
 before the bathymetry is ready): ``type: prismatic`` and the arguments of
@@ -359,10 +363,22 @@ bed can change along the channel, e.g. a convergent estuary:
      bed: {points: [[0, -8], [60, -3]], coordinate: km}
      top_level: 4
 
+**With a geometry built elsewhere** (e.g. the one of a calibrated model, or one
+built with other tools): ``type: files`` and the arguments of
+:func:`geometry_from_files`. The tables and the sections are taken as they
+are, every digit, and checked as a new geometry:
+
+.. code-block:: yaml
+
+   geometry:
+     type: files
+     cross_sections: inputs/cross-sections.csv
+     sections: inputs/along_channel_data.csv   # x, z, xutm, yutm, AngMd, AngMi; its parameters are left out
+
 **With an existing base case** (a folder with BARRIER's ``config.yaml`` and the
 files it names, e.g. from a previous study): point ``base_case`` to it and set
-``geometry: null`` and ``simulation: null``; the workflow then uses it as it
-is. Check its cross-section tables once (they must grow with the level; see
+``geometry: null``, ``parameters: null`` and ``simulation: null``; the
+workflow then uses it as it is. Check its cross-section tables once (they must grow with the level; see
 `Annex D. Common problems`_)::
 
     cs = barrier.read_csv("base_case/cross-sections.csv")
@@ -377,10 +393,9 @@ Step 6. Build the geometry and check it
 ---------------------------------------
 
 :You need: the section ``geometry`` of step 5.
-:You get: ``base_case/cross-sections.csv`` and
-   ``base_case/along_channel_data.csv`` (what BARRIER reads), and in
-   ``base_report/`` the figure ``geometry.png`` and the table
-   ``geometry_report.xlsx``.
+:You get: ``base_case/cross-sections.csv`` (what BARRIER reads), and in
+   ``base_report/`` the position and bed of the sections ``sections.csv``,
+   the figure ``geometry.png`` and the table ``geometry_report.xlsx``.
 
 .. code-block:: bash
 
@@ -388,7 +403,8 @@ Step 6. Build the geometry and check it
 
 The step ``base`` (:func:`prepare_base`) builds the geometry
 (:func:`prepare_geometry` → :func:`build_geometry`) and also writes the
-simulation with the values of the template (step 7 sets yours). What
+parameters and the simulation with the values of the template (step 7 sets
+yours). What
 :func:`build_geometry` does, one function per stage:
 
 1. :func:`section_lines`: sections every ``dx`` along the axis (equal steps,
@@ -411,10 +427,9 @@ simulation with the values of the template (step 7 sets yours). What
    from the one before them. A bed slope in the last sections made BARRIER
    blow up at the mouth in the Guadalquivir.
 
-``along_channel_data.csv`` gets the bed of each section, the axis position and
-angles, ``nmann`` and ``beta = Sf = 1`` (and ``kh`` if given), in the order
-BARRIER reads them; Manning and the rest are calibrated afterwards with the
-cases (step 8).
+``sections.csv`` gets the bed of each section, the axis position and the
+angles (:data:`GEOMETRY_COLUMNS`); step 7 adds the parameters to them to write
+``along_channel_data.csv``.
 
 :Check: in ``geometry.png``, the sections in plan (they must not cross), the
    bed and the width along the channel (no unexpected jumps) and four example
@@ -444,18 +459,55 @@ cases (step 8).
         - At 0 m or above, the section starts dry: check the DEM there
 
 Change the section ``geometry`` and run ``base`` again until the report is
-clean: only the geometry is rebuilt.
+clean.
 
 
-Step 7. Set the simulation
---------------------------
+Step 7. Set the parameters and the simulation
+---------------------------------------------
 
-:You need: the period to simulate and the boundary data of step 4.
-:You get: ``base_case/config.yaml`` (BARRIER's configuration) and the boundary
-   series ``base_case/tides.csv`` and ``base_case/discharge.csv``.
+:You need: the geometry of step 6, the period to simulate and the boundary
+   data of step 4.
+:You get: ``base_case/along_channel_data.csv`` (geometry and parameters, in
+   the order BARRIER reads them), ``base_case/config.yaml`` (BARRIER's
+   configuration) and the boundary series ``base_case/tides.csv`` and
+   ``base_case/discharge.csv``.
 
-In ``barrier.yaml``, the section ``simulation`` (the arguments of
-:func:`new_base_case`):
+**The parameters.** The section ``parameters`` holds the calibration of the
+model on that geometry (:func:`prepare_parameters`), each parameter with its
+own entry: a number (the same in every section) or a profile with the
+positions in km to the mouth, written in the file when it is short and in a
+csv when it is long:
+
+.. code-block:: yaml
+
+   parameters:
+     nmann: {file: inputs/nmann.csv}     # csv of km to the mouth and value (e.g. 806 values)
+     Sf: 1
+     kh: {points: [[0, 70.1], [17.15, 70.1], [19.15, 250.1], [32.8, 250.1]]}   # linear between points
+     beta: 1
+     config:                             # calibrated options of BARRIER's config.yaml
+       transport: {salinity: {kh_discharge_exponent: 0.8, kh_reference_discharge: 20}}
+
+A profile takes ``points`` (linear interpolation), ``steps`` (piecewise
+constant from each km), ``file`` (read with :func:`read_profile`; numbers
+read exactly), ``sigma`` (Gaussian smoothing, in sections) and
+``coordinate: x`` to give the positions in m from the upstream boundary
+instead of km. Since the positions are along the channel and not section by
+section, the same parameters fit any set of sections, e.g. a new geometry
+after a survey. Parameters not given take ``nmann = 0.03`` (with a warning),
+``Sf = 1`` and ``beta = 1``; without ``kh`` BARRIER uses
+``transport.salinity.dispersion_kh``. ``config`` is merged into the
+``config.yaml`` of the simulation and wins over its ``config``.
+
+While calibrating, the trials are cases (step 8); when the calibration is
+closed, its values go in ``parameters``: the base case is then the calibrated
+model and the cases are changes of it. Changing a parameter rewrites
+``along_channel_data.csv`` only: the geometry is not built again.
+
+:Check: ``base_report/parameters.png`` (each parameter along the channel).
+
+**The simulation.** In ``barrier.yaml``, the section ``simulation`` (the
+arguments of :func:`new_base_case`):
 
 .. code-block:: yaml
 
@@ -703,7 +755,11 @@ same steps again (or ``all``, which runs the four in a row):
    * - You change
      - What is redone
    * - the section ``geometry`` or one of its files
-     - the geometry, then every case (prepare, run, postprocess)
+     - the geometry and ``along_channel_data.csv``, then every case (prepare,
+       run, postprocess)
+   * - the section ``parameters`` or one of its files
+     - ``along_channel_data.csv`` (not the geometry), then every case; its
+       ``config``: the ``config.yaml``
    * - the section ``simulation`` or one of its series
      - the ``config.yaml`` and series of the base case, then every case
    * - a row of ``cases.xlsx``, or a file of ``files.*``
@@ -739,9 +795,10 @@ results). :func:`input_files` lists the files named by a ``config.yaml``.
      - One row per section: ``x`` (m), ``z`` bed (m), ``nmann`` (s/m\ :sup:`1/3`),
        ``xutm``, ``yutm`` (m), ``AngMd``, ``AngMi`` (bank angles, radians),
        ``beta``, ``Sf`` (≥ 1, optional), ``kh`` (m²/s, optional). **Read by
-       position, not by name**: keep this order. Changed with
-       :func:`set_section_parameter` / :func:`section_profile` or from the
-       cases table.
+       position, not by name**: keep this order. Written by the step ``base``
+       from the geometry and the parameters (:func:`apply_parameters`);
+       changed with :func:`set_section_parameter` / :func:`section_profile` or
+       from the cases table.
    * - ``cross-sections.csv`` (``geometry.cross_sections_file``)
      - Several rows per section (same ``x``), one per water depth ``eta``
        (m above the bed): ``x, z, eta, B, A, P, Rh, sigma, xl, xr, beta``.
@@ -905,7 +962,9 @@ with :func:`extract_points` (step 11) and, for the subtidal signal,
 
 A usual order: first levels (``nmann``, ``Sf``) without salinity
 (``transport.salinity.enabled: false`` is faster), then salinity (``kh``,
-``inflow_mixing_alpha``) with the calibrated hydrodynamics.
+``inflow_mixing_alpha``) with the calibrated hydrodynamics. When a stage is
+closed, its values go in the section ``parameters`` (step 7), so that the next
+stage starts from the calibrated model.
 
 
 Annex D. Common problems
@@ -1013,8 +1072,9 @@ Every step is a function; the project file is the same::
     barrier.run(project)                               # step 10 (run)
     barrier.postprocess(project)                       # step 11 (postprocess)
 
-The pieces are functions too: :func:`build_geometry` and
-:func:`prismatic_geometry` (step 6), :func:`new_base_case` (step 7),
+The pieces are functions too: :func:`build_geometry`,
+:func:`prismatic_geometry` and :func:`geometry_from_files` (step 6),
+:func:`apply_parameters` and :func:`new_base_case` (step 7),
 :func:`create_case` and :func:`run_case` (one case outside a project).
 
 **Minimal example.** A 20 km rectangular channel, 300 m wide and 5 m deep,

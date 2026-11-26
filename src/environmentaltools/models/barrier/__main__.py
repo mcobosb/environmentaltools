@@ -2,7 +2,7 @@
 
 Steps:
     new           create a project: <folder>/barrier.yaml (four blocks, an idealised channel that runs) and inputs/
-    base          the base case from the sections 'geometry' and 'simulation' (only what changed)
+    base          the base case from the sections 'geometry', 'parameters' and 'simulation' (only what changed)
     prepare       create or update the cases of the list and the overview to review them
     run           run BARRIER in the cases without result (--case NAME for some, --again to repeat)
     postprocess   series at points, figures and comparison of the new results (--again for all)
@@ -36,7 +36,8 @@ def main(argv=None):
 
     matplotlib.use("Agg")
     project = load_project(args.project)
-    if args.step == "base" or (args.step == "all" and (project["geometry"] or project["simulation"])):
+    if args.step == "base" or (args.step == "all" and (project["geometry"] or project["parameters"]
+                                                       or project["simulation"])):
         prepare_base(project, force=args.again and args.step == "base")
     if args.step in ("prepare", "all"):
         prepare(project)

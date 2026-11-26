@@ -36,6 +36,7 @@ DEFAULTS = {
     "executables": {},
     "base_case": None,
     "geometry": None,
+    "parameters": None,
     "simulation": None,
     "base_report_dir": "base_report",
     "cases_dir": "cases",
@@ -333,6 +334,15 @@ class BarrierProject:
 
             if not isinstance(d["geometry"], dict) or d["geometry"].get("type") not in GEOMETRY_TYPES:
                 raise ValueError(f"geometry: needs 'type', one of {sorted(GEOMETRY_TYPES)}")
+        if d["parameters"]:
+            from .parameters import PARAMETER_KEYS
+
+            unknown = set(d["parameters"]) - PARAMETER_KEYS if isinstance(d["parameters"], dict) else {"?"}
+            if unknown:
+                raise ValueError(f"parameters: unknown keys {sorted(unknown)}; use {sorted(PARAMETER_KEYS)}")
+            if d["parameters"].get("config") and not d["simulation"]:
+                raise ValueError("parameters: 'config' is written into the config.yaml of the section 'simulation', "
+                                 "which the project does not have")
         if d["simulation"]:
             from .base_case import SIMULATION_KEYS
 

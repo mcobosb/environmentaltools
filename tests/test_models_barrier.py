@@ -644,7 +644,8 @@ def test_prepare_geometry_only_when_pending(base_case, tmp_path, capsys):
 
     assert barrier.prepare_geometry(barrier.load_project(f), verbose=False) is None        # nothing changed
     assert barrier.prepare_geometry(barrier.load_project(f, {"geometry": {"bed": -6}}), verbose=False) is not None
-    assert barrier.read_csv(base_case / "along_channel_data.csv")["z"].eq(-6).all()
+    sections = barrier.read_csv(tmp_path / "base_report" / "sections.csv")   # the parameters are not the geometry
+    assert list(sections.columns) == barrier.GEOMETRY_COLUMNS and sections["z"].eq(-6).all()
     with open(base_case / "cross-sections.csv", "a") as fh:                                # edited by hand
         fh.write("10000,-6,9,1,1,1,1,1,-1,1,1\n")
     project = barrier.load_project(f, {"geometry": {"bed": -6}})
@@ -694,6 +695,122 @@ def test_all_builds_the_geometry_first(base_case, tmp_path, monkeypatch):
     case_cs = barrier.read_csv(tmp_path / "cases" / "ref" / "cross-sections.csv")
     assert case_cs["B"].max() == 100                                        # the case has the new geometry
     assert (tmp_path / "results" / "ref" / "done.json").exists()
+
+
+def test_points_in_any_order():
+    """Points listed from the upstream end in km (decreasing) give the same profile as sorted ones."""
+    x = np.arange(0, 10001, 1000.0)
+    along = pd.DataFrame({"x": x})
+    up = barrier.set_section_parameter(along, "kh", points=[[10, 5], [0, 25]], coordinate="km")
+    down = barrier.set_section_parameter(along, "kh", points=[[0, 25], [10, 5]], coordinate="km")
+    np.testing.assert_array_equal(up["kh"], down["kh"])
+    assert up["kh"].iloc[-1] == 25 and up["kh"].iloc[0] == 5               # mouth (km 0) and upstream end
+
+
+# ------------------------------------------------------------------ geometry and parameters apart
+def test_geometry_from_files_and_parameters_give_back_a_model(base_case, tmp_path):
+    """A model taken apart (its tables and sections as geometry, its profiles as parameters) is written back with
+    the same along_channel_data, digit by digit; a profile file read in km and listed from the upstream end."""
+    along0 = barrier.read_csv(base_case / "along_channel_data.csv")
+    along0["nmann"] = 0.02 + along0["x"] / 1e6 + 1e-17 * np.pi              # every digit counts
+    barrier.write_csv(along0, base_case / "along_channel_data.csv")
+    km = (along0["x"].max() - along0["x"]) / 1000.0
+    pd.DataFrame({"km": km, "nmann": along0["nmann"]}).to_csv(tmp_path / "nmann.csv", index=False)
+    f = tmp_path / "barrier.yaml"
+    f.write_text(yaml.safe_dump({
+        "base_case": "model", "cases": {"a": {}},
+        "geometry": {"type": "files", "cross_sections": str(base_case / "cross-sections.csv"),
+                     "sections": str(base_case / "along_channel_data.csv")},
+        "parameters": {"nmann": {"file": "nmann.csv"}, "kh": {"points": [[0, 20], [10, 20]]}, "Sf": 1, "beta": 1}}))
+    assert barrier.prepare_base(barrier.load_project(f), verbose=False)
+    along = barrier.read_csv(tmp_path / "model" / "along_channel_data.csv")
+    pd.testing.assert_frame_equal(along, along0[barrier.ALONG_COLUMNS], check_dtype=False)
+    pd.testing.assert_frame_equal(barrier.read_csv(tmp_path / "model" / "cross-sections.csv"),
+                                  barrier.read_csv(base_case / "cross-sections.csv"))
+    for name in ("geometry.png", "geometry_report.xlsx", "sections.csv", "parameters.png"):
+        assert (tmp_path / "base_report" / name).exists()
+
+
+def test_parameters_change_without_building_the_geometry_again(base_case, tmp_path, capsys):
+    import os
+
+    geo = {"type": "files", "cross_sections": str(base_case / "cross-sections.csv"),
+           "sections": str(base_case / "along_channel_data.csv")}
+    f = tmp_path / "barrier.yaml"
+    f.write_text(yaml.safe_dump({"base_case": "model", "cases": {"a": {}}, "geometry": geo,
+                                 "parameters": {"nmann": 0.025}}))
+    barrier.prepare_base(barrier.load_project(f), verbose=False)
+    along = barrier.read_csv(tmp_path / "model" / "along_channel_data.csv")
+    assert along["nmann"].eq(0.025).all() and "kh" not in along              # kh not given: none in the geometry
+    assert not barrier.prepare_base(barrier.load_project(f), verbose=False)  # up to date
+
+    project = barrier.load_project(f, {"parameters": {"kh": {"steps": [[0, 50], [5, 10]]}}})
+    assert barrier.prepare_base(project)
+    out = capsys.readouterr().out
+    assert "Geometry: up to date" in out and "Parameters: the section changed" in out
+    along = barrier.read_csv(tmp_path / "model" / "along_channel_data.csv")
+    assert along["kh"].iloc[-1] == 50 and along["kh"].iloc[0] == 10 and along["nmann"].eq(0.025).all()
+
+    st = (base_case / "cross-sections.csv").stat()                           # a new geometry: both again
+    os.utime(base_case / "cross-sections.csv", ns=(st.st_atime_ns, st.st_mtime_ns + 10 ** 9))
+    assert barrier.prepare_base(project)
+    out = capsys.readouterr().out
+    assert "Geometry (files): the file of 'cross_sections' changed" in out
+    assert "Parameters: the file of 'geometry sections' changed" in out
+
+
+def test_parameters_without_geometry_section(base_case, tmp_path):
+    """Without 'geometry', the parameters replace those of the base case file and keep its geometry."""
+    f = tmp_path / "barrier.yaml"
+    f.write_text(yaml.safe_dump({"base_case": str(base_case), "cases": {"a": {}}, "parameters": {"Sf": 1.5}}))
+    before = barrier.read_csv(base_case / "along_channel_data.csv")
+    assert barrier.prepare_base(barrier.load_project(f), verbose=False)
+    after = barrier.read_csv(base_case / "along_channel_data.csv")
+    assert after["Sf"].eq(1.5).all()
+    pd.testing.assert_frame_equal(after.drop(columns="Sf"), before.drop(columns="Sf"))
+    assert not barrier.prepare_base(barrier.load_project(f), verbose=False)
+
+
+def test_calibrated_options_go_into_the_simulation(tmp_path):
+    sim = {"start": "2020-01-01", "end": "2020-01-03", "tide": 0, "discharge": 20,
+           "config": {"transport": {"salinity": {"kh_discharge_exponent": 0.5}}}}
+    par = {"config": {"transport": {"salinity": {"kh_discharge_exponent": 0.8, "kh_reference_discharge": 20}}}}
+    f = tmp_path / "barrier.yaml"
+    f.write_text(yaml.safe_dump({"base_case": "base", "cases": {"a": {}}, "simulation": sim, "parameters": par}))
+    assert barrier.prepare_simulation(barrier.load_project(f), verbose=False)
+    sal = barrier.read_config(tmp_path / "base")["transport"]["salinity"]
+    assert sal["kh_discharge_exponent"] == 0.8 and sal["kh_reference_discharge"] == 20   # parameters win
+    assert not barrier.prepare_simulation(barrier.load_project(f), verbose=False)
+    par["config"]["transport"]["salinity"]["kh_discharge_exponent"] = 0.7
+    assert barrier.prepare_simulation(barrier.load_project(f, {"parameters": par}), verbose=False)
+    assert barrier.read_config(tmp_path / "base")["transport"]["salinity"]["kh_discharge_exponent"] == 0.7
+
+
+def test_parameters_section_errors(base_case, tmp_path):
+    geo = {"type": "prismatic", "length": 1000, "dx": 100, "bottom_width": 10, "bed": -1, "top_level": 2}
+    with pytest.raises(ValueError, match="go in the section 'parameters'"):
+        barrier.prepare_geometry(barrier.load_project({"base_case": str(tmp_path / "b"), "cases": {"a": {}},
+                                                       "geometry": {**geo, "nmann": 0.03}}))
+    with pytest.raises(ValueError, match="unknown keys \\['manning'\\]"):
+        barrier.load_project({"base_case": "b", "cases": {"a": {}}, "parameters": {"manning": 0.03}})
+    with pytest.raises(ValueError, match="section 'simulation'"):
+        barrier.load_project({"base_case": "b", "cases": {"a": {}}, "parameters": {"config": {"run": {}}}})
+    project = barrier.load_project({"base_case": str(base_case), "cases": {"a": {}},
+                                    "parameters": {"nmann": {"scale": 1.1}}})
+    with pytest.raises(ValueError, match="scale and add are for the cases"):
+        barrier.prepare_parameters(project)
+    with pytest.raises(ValueError, match="same sections"):
+        barrier.geometry_from_files(barrier.read_csv(base_case / "cross-sections.csv"),
+                                    barrier.read_csv(base_case / "along_channel_data.csv").iloc[:-1], verbose=False)
+
+
+def test_read_profile_formats(tmp_path):
+    (tmp_path / "a.csv").write_text("km,nmann\n0,0.02\n10,0.03\n")
+    (tmp_path / "b.csv").write_text(";x,kh\n0,1\n10,2\n")
+    (tmp_path / "c.txt").write_text("0 1.5\n10 1.6\n")
+    assert barrier.read_profile(tmp_path / "a.csv") == [[0, 0.02], [10, 0.03]]
+    assert barrier.read_profile(tmp_path / "b.csv") == [[0, 1], [10, 2]]
+    assert barrier.read_profile(tmp_path / "c.txt") == [[0, 1.5], [10, 1.6]]
 
 
 # ------------------------------------------------------------------ starter base case
@@ -800,7 +917,7 @@ def test_project_from_scratch(tmp_path, monkeypatch):
     assert (tmp_path / "results" / "ref" / "done.json").exists()
     assert (tmp_path / "postprocess" / "ref" / "timeseries.xlsx").exists()
     assert sorted(p.name for p in (tmp_path / "base_report").iterdir() if p.suffix == ".json") == [
-        "geometry_signature.json", "simulation_signature.json"]
+        "geometry_signature.json", "parameters_signature.json", "simulation_signature.json"]
 
 
 # ------------------------------------------------------------------ new project
