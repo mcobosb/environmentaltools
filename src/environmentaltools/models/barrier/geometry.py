@@ -604,7 +604,8 @@ def _channel_colours(bed, top):
 
 def plot_geometry(cs, along, dem=None, examples=4, top_level=None, file_name=None):
     """Plan view of the sections (wet line at the top level, over the DEM), bed and width along the channel and a few
-    sections as BARRIER sees them (banks ``xl``, ``xr`` at each level).
+    sections as BARRIER sees them (banks ``xl``, ``xr`` at each level), with the DEM along their line when it is
+    given, to check that the tables follow the terrain.
 
     Args:
         cs (pd.DataFrame): Cross-section tables.
@@ -673,9 +674,18 @@ def plot_geometry(cs, along, dem=None, examples=4, top_level=None, file_name=Non
         axk = fig.add_subplot(gs[2, k])
         t = tables[xs[i]].sort_values("eta")
         lev = (t["z"] + t["eta"]).to_numpy()
-        axk.plot(np.r_[t["xl"].to_numpy()[::-1], t["xr"].to_numpy()], np.r_[lev[::-1], lev], color="#1a1a1a", lw=1.2)
+        if dem is not None:                            # the terrain the table comes from, a bit beyond its banks
+            half = 1.3 * max(abs(t["xl"]).max(), abs(t["xr"]).max()) + 20.0
+            s, z = sample_profiles(dem, along.iloc[[i]], half, None if not _is_xyz(dem) else half / 200)
+            axk.plot(s, z[0], color="#b08a5a", lw=0.9, label="DEM")
+        axk.plot(np.r_[t["xl"].to_numpy()[::-1], t["xr"].to_numpy()], np.r_[lev[::-1], lev], color="#1a1a1a", lw=1.2,
+                 label="table (banks at each level)")
         axk.set_title(f"km {km[i]:.2f}", loc="left", fontsize=9)
         axk.set_xlabel("m from the axis (left < 0)", fontsize=8)
+        if k == 0:
+            axk.set_ylabel("level (m)")
+            if dem is not None:
+                axk.legend(fontsize=7, frameon=False)
     fig.tight_layout()
     # plan view at true scale filling its panel: the limits are widened to the shape of the panel once laid out
     pos = ax.get_position(original=True)
@@ -687,6 +697,75 @@ def plot_geometry(cs, along, dem=None, examples=4, top_level=None, file_name=Non
     ax.set_xlim(*xlim)
     ax.set_ylim(*ylim)
     ax.set_aspect("equal")
+    if file_name is not None:
+        fig.savefig(file_name, dpi=150)
+    return fig
+
+
+def plot_geometry_zoom(cs, along, dem=None, reaches_km=None, window_m=3000.0, top_level=None, file_name=None):
+    """Plan view of a few reaches of the channel in detail: the DEM, the axis and every section (wet line at the top
+    level), to see what the plan view of the whole channel cannot, e.g. sections that cross each other in a bend or
+    that leave the channel.
+
+    Args:
+        cs (pd.DataFrame): Cross-section tables.
+        along (pd.DataFrame): Along-channel data (``x``, ``xutm``, ``yutm``, ``AngMd``, ``AngMi``).
+        dem (str | Path | None): Raster drawn below (xyz points are not drawn).
+        reaches_km (list[float] | None): Centre of each reach (km to the mouth); ``None``: four, evenly spread
+            (:func:`prepare_geometry` gives first the sections with warnings).
+        window_m (float): Side of each square panel (m).
+        top_level (float | None): Level of the wet lines; ``None``: the top of the tables.
+        file_name (str | Path | None): Save the figure.
+
+    Returns:
+        matplotlib.figure.Figure: The figure.
+    """
+    import matplotlib.pyplot as plt
+
+    tables = dict(tuple(cs.groupby("x", sort=True)))
+    xs = along["x"].to_numpy()
+    km = distance_to_mouth(xs)
+    top = (cs["z"] + cs["eta"]).max() if top_level is None else top_level
+    if reaches_km is None:
+        reaches_km = np.round(np.linspace(0.12, 0.88, 4) * km.max(), 1)
+    n = len(reaches_km)
+    cols = 2 if n > 1 else 1
+    rows = int(np.ceil(n / cols))
+    fig, axes = plt.subplots(rows, cols, figsize=(6.2 * cols, 5.6 * rows), squeeze=False)
+    colours = _channel_colours(float(cs["z"].min()), float(top))
+    offsets = [[_value_at(tables[x], top, "xl"), 0.0, _value_at(tables[x], top, "xr")] for x in xs]
+    lx, ly = section_points(along, offsets)            # one row per section: left bank, axis, right bank
+    ax_x, ax_y = along["xutm"].to_numpy(dtype=float), along["yutm"].to_numpy(dtype=float)
+    im = None
+    for ax, k in zip(axes.ravel(), reaches_km):
+        i = int(np.argmin(np.abs(km - k)))
+        cx, cy = ax_x[i], ax_y[i]
+        box = (cx - window_m / 2, cy - window_m / 2, cx + window_m / 2, cy + window_m / 2)
+        if dem is not None and not _is_xyz(dem):
+            import rasterio
+            from rasterio.windows import from_bounds
+
+            with rasterio.open(dem) as src:
+                win = from_bounds(*box, transform=src.transform)
+                img = src.read(1, window=win, boundless=True, masked=True)
+            im = ax.imshow(img, extent=(box[0], box[2], box[1], box[3]), origin="upper", **colours)
+        near = np.abs(km - k) <= window_m / 1000.0
+        ax.plot(lx[near].T, ly[near].T, color="#2a78d6", lw=0.7)
+        ax.plot(ax_x, ax_y, color="#1a1a1a", lw=1.0)
+        ax.scatter(ax_x[near], ax_y[near], s=6, color="#1a1a1a", zorder=3)
+        ax.set_xlim(box[0], box[2])
+        ax.set_ylim(box[1], box[3])
+        ax.set_aspect("equal")
+        ax.ticklabel_format(useOffset=False, style="plain")
+        ax.tick_params(labelsize=7)
+        ax.set_title(f"km {km[i]:.2f} to the mouth ({window_m / 1000:g} km × {window_m / 1000:g} km)", loc="left",
+                     fontsize=9)
+    for ax in axes.ravel()[n:]:
+        ax.set_visible(False)
+    if im is not None:
+        fig.colorbar(im, ax=axes.ravel().tolist(), label="DEM (m)", shrink=0.6, extend="both")
+    fig.suptitle(f"Sections in detail: axis (black, dots at the sections) and wet line at {top:g} m (blue)",
+                 x=0.01, ha="left", fontsize=10)
     if file_name is not None:
         fig.savefig(file_name, dpi=150)
     return fig
@@ -831,8 +910,8 @@ def prepare_geometry(project, force=False, verbose=True):
     written in the base case (with the name of its ``config.yaml``, if it has one) and the position and bed of the
     sections (:data:`GEOMETRY_COLUMNS`) in ``base_report_dir/sections.csv``, from which
     :func:`~environmentaltools.models.barrier.prepare_parameters` writes ``along_channel_data.csv``.
-    ``base_report_dir`` also gets ``geometry.png`` (:func:`plot_geometry`), ``geometry_report.xlsx`` (the report)
-    and ``geometry_signature.json``. The geometry is built again only when the section or one of its files (size
+    ``base_report_dir`` also gets ``geometry.png`` (:func:`plot_geometry`), ``geometry_zoom.png`` (four reaches in
+    detail, first those with warnings, :func:`plot_geometry_zoom`), ``geometry_report.xlsx`` (the report) and ``geometry_signature.json``. The geometry is built again only when the section or one of its files (size
     and date) changed, or when its files are missing or were edited by hand (see :func:`pending`).
 
     Args:
@@ -868,8 +947,10 @@ def prepare_geometry(project, force=False, verbose=True):
 
     from ._xlsx import write_tables
 
-    plot_geometry(cs, along, dem=kwargs.get("dem") if kind == "dem" else None, top_level=kwargs.get("check_level"),
-                  file_name=report_dir / "geometry.png")
+    dem = kwargs.get("dem") if kind == "dem" else None
+    plot_geometry(cs, along, dem=dem, top_level=kwargs.get("check_level"), file_name=report_dir / "geometry.png")
+    plot_geometry_zoom(cs, along, dem=dem, reaches_km=zoom_reaches(report), top_level=kwargs.get("check_level"),
+                       file_name=report_dir / "geometry_zoom.png")
     plt.close("all")
     write_tables(report_dir / "geometry_report.xlsx", {"sections": report}, legend={
         "x": "Section: m from the upstream boundary (as in the BARRIER files)",
@@ -886,6 +967,21 @@ def prepare_geometry(project, force=False, verbose=True):
     })
     save_signature(signature, project["geometry"], inputs, base, outputs)
     return report
+
+
+def zoom_reaches(report, n=4, window_km=3.0):
+    """Centres (km to the mouth) of the reaches of :func:`plot_geometry_zoom`: first the sections with warnings
+    (crossing the next one, then the water reaching the end of the profile), at least ``window_km`` apart; the rest
+    evenly spread."""
+    km = report["km"].to_numpy(dtype=float)
+    flagged = [report.loc[report[c].astype(bool), "km"].to_numpy(dtype=float) for c in ("crosses_next", "open_end")
+               if c in report]
+    picked = []
+    for k in [*np.concatenate(flagged), *np.linspace(0.12, 0.88, n) * km.max()] if flagged else \
+            np.linspace(0.12, 0.88, n) * km.max():
+        if len(picked) < n and all(abs(k - p) >= window_km for p in picked):
+            picked.append(round(float(k), 2))
+    return sorted(picked, reverse=True)
 
 
 def sections_file(project, relative=False):

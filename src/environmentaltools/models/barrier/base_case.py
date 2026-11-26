@@ -265,6 +265,9 @@ def prepare_simulation(project, force=False, verbose=True):
     sections are the place to change them. Since the base case changes,
     :func:`~environmentaltools.models.barrier.prepare` then creates the cases again.
 
+    ``base_report_dir/simulation.png`` shows the boundary series as BARRIER will read them, with the period of the
+    run shaded (:func:`~environmentaltools.models.barrier.plot_boundaries`).
+
     ``salinity`` (sea, at the mouth) and ``river_salinity`` (upstream boundary) are a number or a series file, like
     ``tide`` and ``discharge``; a series is written as ``mouth_salinity.csv`` / ``river_salinity.csv`` and needs a
     BARRIER build that reads it (see :func:`new_base_case`).
@@ -291,6 +294,10 @@ def prepare_simulation(project, force=False, verbose=True):
         print(f"Simulation: {why} → writing config.yaml and the series")
     new_base_case(base, overwrite=True, verbose=False, **kwargs)
     from .geometry import save_signature
+    from .plot import plot_boundaries
+
+    report.mkdir(parents=True, exist_ok=True)
+    plot_boundaries(base, file_name=report / "simulation.png")
 
     save_signature(report / "simulation_signature.json", settings, files, base, outputs)
     return True

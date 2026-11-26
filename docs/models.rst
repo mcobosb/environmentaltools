@@ -238,6 +238,7 @@ Step by step from scratch, from compiling BARRIER to analysing the results
    build_geometry
    prismatic_geometry
    geometry_from_files
+   plot_geometry_zoom
    prepare_geometry
    apply_parameters
    read_profile
@@ -267,6 +268,7 @@ Step by step from scratch, from compiling BARRIER to analysing the results
    plot_along_channel
    plot_comparison
    plot_section_parameters
+   plot_boundaries
 
 Delft3D
 -------

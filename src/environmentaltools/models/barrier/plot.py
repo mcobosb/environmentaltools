@@ -224,3 +224,69 @@ def plot_section_parameters(along, columns=("nmann", "kh", "Sf", "beta"), labels
     fig.tight_layout()
     _save(fig, file_name)
     return fig
+
+
+def plot_boundaries(case_dir, file_name=None):
+    """The boundary conditions of a case as BARRIER will read them, over the period of the run (and 5 % of it on each
+    side, shaded, to see that the series cover it): the level at the mouth, the discharge at the upstream boundary
+    and, with salinity, the salinity of the sea and of the river (a series, or its constant ``value``).
+
+    Args:
+        case_dir (str | Path): Case folder (``config.yaml`` and the files it names).
+        file_name (str | Path | None): Save the figure here (and close it).
+
+    Returns:
+        matplotlib.figure.Figure: The figure.
+    """
+    from pathlib import Path
+
+    from .config import read_config, start_date
+    from .inputs import read_csv
+
+    case_dir = Path(case_dir)
+    cfg = read_config(case_dir)
+    t0 = start_date(cfg)
+    run = cfg.get("run") or {}
+    t1 = pd.Timestamp(run["end_date"]) if run.get("end_date") else t0 + pd.Timedelta(seconds=float(run["duration"]))
+
+    def series(bc):
+        bc = bc or {}
+        if bc.get("file"):
+            df = read_csv(case_dir / bc["file"])
+            return pd.Series(df.iloc[:, 1].to_numpy(dtype=float),
+                             index=t0 + pd.to_timedelta(df.iloc[:, 0].to_numpy(dtype=float), unit="s"))
+        if bc.get("value") is not None:
+            return pd.Series(float(bc["value"]), index=pd.DatetimeIndex([t0, t1]))
+        return None
+
+    hyd = (cfg.get("hydrodynamics") or {}).get("boundary_conditions") or {}
+    panels = [("level at the mouth (m)", {"mouth": series(hyd.get("downstream"))}),
+              ("discharge upstream (m³/s)", {"upstream": series(hyd.get("upstream"))})]
+    sal = (cfg.get("transport") or {}).get("salinity") or {}
+    if sal.get("enabled"):
+        bcs = sal.get("boundary_conditions") or {}
+        panels.append(("salinity (psu)", {"sea, at the mouth": series(bcs.get("downstream")),
+                                          "river, upstream": series(bcs.get("upstream"))}))
+    margin = 0.05 * (t1 - t0)
+    w0, w1 = t0 - margin, t1 + margin
+    fig, axes = plt.subplots(len(panels), 1, figsize=(11, 2.3 * len(panels) + 0.6), sharex=True, squeeze=False)
+    colours = [REF_COLOR, NEW_COLOR]
+    for ax, (label, lines) in zip(axes[:, 0], panels):
+        drawn = [(name, s[(s.index >= w0) & (s.index <= w1)] if len(s) > 2 else s)
+                 for name, s in lines.items() if s is not None]
+        for (name, s), colour in zip(drawn, colours):
+            ax.plot(s.index, s.to_numpy(), color=colour, lw=0.8, label=name)
+        for a, b in ((w0, t0), (t1, w1)):                 # outside the run
+            ax.axvspan(a, b, color=GRID, alpha=0.8, lw=0, zorder=0)
+        ax.set_xlim(w0, w1)
+        ax.set_ylabel(label, color=INK, fontsize=9)
+        if len(drawn) > 1:
+            ax.legend(fontsize=8, frameon=False, loc="upper left")
+        if not drawn:
+            ax.text(0.5, 0.5, "not given", transform=ax.transAxes, ha="center", color=MUTED)
+        _style(ax)
+    axes[0, 0].set_title(f"Boundary conditions of {case_dir.name}: run from {t0:%Y-%m-%d %H:%M} to "
+                         f"{t1:%Y-%m-%d %H:%M} (outside it, shaded)", loc="left", fontsize=10, color=INK)
+    fig.tight_layout()
+    _save(fig, file_name)
+    return fig

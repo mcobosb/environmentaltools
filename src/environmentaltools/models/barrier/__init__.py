@@ -46,9 +46,9 @@ from .config import (TEMPLATE, BarrierProject, check_config, input_files, load_p
 from .inputs import (CROSS_SECTION_COLUMNS, MONOTONIC, check_cross_sections, fix_cross_sections, read_csv,
                      section_profile, set_section_parameter, write_csv, write_series, write_tributaries)
 from .geometry import (ALONG_COLUMNS, GEOMETRY_COLUMNS, build_geometry, copy_downstream, crossing_sections,
-                       geometry_from_files, plot_geometry, prepare_base, prepare_geometry, prismatic_geometry,
-                       read_axis, read_xyz, sample_profiles, section_lines, section_points, section_table,
-                       smooth_sections)
+                       geometry_from_files, plot_geometry, plot_geometry_zoom, prepare_base, prepare_geometry,
+                       prismatic_geometry, read_axis, read_xyz, sample_profiles, section_lines, section_points,
+                       section_table, smooth_sections)
 from .parameters import PARAMETER_COLUMNS, apply_parameters, prepare_parameters, read_profile
 from .base_case import harmonic_tide, new_base_case, prepare_simulation, read_series
 from .cases import (cases_overview, cases_to_table, create_case, folder_signature, prepare, write_cases_table,
@@ -56,7 +56,8 @@ from .cases import (cases_overview, cases_to_table, create_case, folder_signatur
 from .run import barrier_executable, first_nan_time, has_time_steps, is_readable, run, run_case
 from .read import (COMPARE_TOLERANCES, bank_width, compare, distance_to_mouth, extract_points, latest_output,
                    nearest_sections, read_output, read_project, tidal_mean, time_step_hours)
-from .plot import plot_along_channel, plot_comparison, plot_point_series, plot_section_parameters
+from .plot import (plot_along_channel, plot_boundaries, plot_comparison, plot_point_series,
+                   plot_section_parameters)
 from .postprocess import boundary_forcings, load_points, postprocess, postprocess_output
 
 __all__ = [
@@ -66,13 +67,13 @@ __all__ = [
     "section_profile", "set_section_parameter", "check_cross_sections", "fix_cross_sections",
     "ALONG_COLUMNS", "read_axis", "read_xyz", "section_lines", "section_points", "sample_profiles", "section_table",
     "smooth_sections", "copy_downstream", "crossing_sections", "build_geometry", "prismatic_geometry",
-    "geometry_from_files", "GEOMETRY_COLUMNS", "plot_geometry", "prepare_geometry",
+    "geometry_from_files", "GEOMETRY_COLUMNS", "plot_geometry", "plot_geometry_zoom", "prepare_geometry",
     "PARAMETER_COLUMNS", "apply_parameters", "read_profile", "prepare_parameters",
     "new_base_case", "harmonic_tide", "read_series", "prepare_simulation", "prepare_base",
     "create_case", "prepare", "cases_overview", "write_overview", "folder_signature",
     "barrier_executable", "first_nan_time", "has_time_steps", "is_readable", "run_case", "run",
     "COMPARE_TOLERANCES", "read_output", "bank_width", "latest_output", "distance_to_mouth", "time_step_hours", "tidal_mean",
     "nearest_sections", "extract_points", "compare", "read_project",
-    "plot_point_series", "plot_along_channel", "plot_comparison", "plot_section_parameters",
+    "plot_point_series", "plot_along_channel", "plot_comparison", "plot_section_parameters", "plot_boundaries",
     "load_points", "postprocess", "postprocess_output", "boundary_forcings",
 ]

@@ -399,7 +399,8 @@ Step 6. Build the geometry and check it
 :You need: the section ``geometry`` of step 5.
 :You get: ``base_case/cross-sections.csv`` (what BARRIER reads), and in
    ``base_report/`` the position and bed of the sections ``sections.csv``,
-   the figure ``geometry.png`` and the table ``geometry_report.xlsx``.
+   the figures ``geometry.png`` and ``geometry_zoom.png`` and the table
+   ``geometry_report.xlsx``.
 
 .. code-block:: bash
 
@@ -435,9 +436,12 @@ yours). What
 angles (:data:`GEOMETRY_COLUMNS`); step 7 adds the parameters to them to write
 ``along_channel_data.csv``.
 
-:Check: in ``geometry.png``, the sections in plan (they must not cross), the
-   bed and the width along the channel (no unexpected jumps) and four example
-   sections (the shape of the channel). In ``geometry_report.xlsx`` (one row
+:Check: in ``geometry.png``, the sections in plan, the bed and the width
+   along the channel (no unexpected jumps) and four example sections: the
+   table (banks at each level) over the DEM along the section line, which it
+   must follow. In ``geometry_zoom.png``, four reaches of 3 km in detail (DEM,
+   axis and sections), first those with warnings: there you see whether the
+   sections cross each other in a bend or leave the channel. In ``geometry_report.xlsx`` (one row
    per section) and in the warnings on the screen:
 
    .. list-table::
@@ -557,8 +561,11 @@ has entered only 25 km after them.
 :func:`write_tributaries` and name the file in
 ``simulation.config: {hydrodynamics: {forcing: {tributaries_file: tributaries.csv}}}``.
 
-:Check: the warnings on the screen (a series that does not cover the run, a
-   missing geometry file) and ``base_case/config.yaml``. Every file of the
+:Check: ``base_report/simulation.png`` (the level at the mouth, the
+   discharge and the salinity of the sea and of the river as BARRIER will read
+   them, over the period of the run, with 5 % shaded on each side to see that
+   the series cover it), the warnings on the screen (a series that does not
+   cover the run, a missing geometry file) and ``base_case/config.yaml``. Every file of the
    base case belongs to a section of ``barrier.yaml``: change the section, not
    the file (an edited file is written again; a copy is kept in
    ``base_report/edited``).

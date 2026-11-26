@@ -639,7 +639,7 @@ def test_prepare_geometry_only_when_pending(base_case, tmp_path, capsys):
     assert len(report) == 11
     cs = barrier.read_csv(base_case / "cross-sections.csv")                 # names of the base config.yaml
     np.testing.assert_allclose(cs.loc[cs["x"] == 0, "A"], 100 * cs.loc[cs["x"] == 0, "eta"])
-    for name in ("geometry.png", "geometry_report.xlsx", "geometry_signature.json"):
+    for name in ("geometry.png", "geometry_zoom.png", "geometry_report.xlsx", "geometry_signature.json"):
         assert (tmp_path / "base_report" / name).exists()
 
     assert barrier.prepare_geometry(barrier.load_project(f), verbose=False) is None        # nothing changed
@@ -885,6 +885,28 @@ def test_simulation_salinity_from_files(tmp_path):
     assert barrier.prepare_simulation(barrier.load_project(f), verbose=False)
 
 
+def test_check_figures_of_the_base_case(tmp_path):
+    """plot_boundaries over the period of the run (series and constants); the zoom on the sections with warnings."""
+    dates = pd.date_range("2020-01-01", "2020-03-01", freq="h")
+    sea = pd.Series(35.0, index=dates)
+    case = barrier.new_base_case(tmp_path / "c", "2020-01-10", "2020-01-12", tide={"amplitude": 1.0}, discharge=10,
+                                 salinity=sea, river_salinity=0.6, verbose=False)
+    fig = barrier.plot_boundaries(case, file_name=tmp_path / "simulation.png")
+    assert (tmp_path / "simulation.png").exists() and len(fig.axes) == 3
+    left, right = fig.axes[0].get_xlim()
+    assert right - left < 3                              # the run (2 days) and a margin, not the whole series
+
+    from environmentaltools.models.barrier.geometry import zoom_reaches
+
+    report = pd.DataFrame({"km": np.arange(0, 50.0, 1.0), "crosses_next": False, "open_end": False})
+    report.loc[report["km"].isin([20, 21, 40]), "crosses_next"] = True
+    reaches = zoom_reaches(report)                       # 20 and 40 first (21 is too close), then evenly spread
+    assert {20.0, 40.0} <= set(reaches) and len(reaches) == 4 and reaches == sorted(reaches, reverse=True)
+    cs, along, _ = barrier.prismatic_geometry(10000, dx=1000, bottom_width=100, bed=-5, top_level=2, verbose=False)
+    barrier.plot_geometry_zoom(cs, along, reaches_km=[2, 8], file_name=tmp_path / "zoom.png")
+    assert (tmp_path / "zoom.png").exists()
+
+
 def test_read_series_formats(tmp_path):
     (tmp_path / "dated.csv").write_text("date,level\n2020-01-01 00:00,0.5\n2020-01-01 01:00,0.7\n")
     (tmp_path / "seconds.csv").write_text(";time_seconds,discharge_m3s\n0,10\n3600,12\n")
@@ -905,6 +927,7 @@ def test_prepare_simulation_only_when_pending(tmp_path, capsys):
     f = tmp_path / "barrier.yaml"
     f.write_text(yaml.safe_dump({"base_case": "base", "simulation": sim, "cases": {"a": {}}}))
     assert barrier.prepare_simulation(barrier.load_project(f), verbose=False)
+    assert (tmp_path / "base_report" / "simulation.png").exists()            # the boundary series, to check them
     cfg = barrier.read_config(tmp_path / "base")
     assert cfg["hydrodynamics"]["manning_eta"] is True and cfg["hydrodynamics"]["tvd_limiter"]["enabled"] is True
     assert cfg["transport"]["salinity"]["enabled"] is False
