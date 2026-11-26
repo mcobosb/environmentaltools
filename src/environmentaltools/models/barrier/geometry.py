@@ -437,7 +437,7 @@ def build_geometry(dem, axis=None, dx=None, half_width=None, top_level=None, sec
         tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]: ``cross_sections`` and ``along_channel`` (as BARRIER reads
         them) and a ``report`` with one row per section: ``x``, ``km`` (to the mouth), ``bed``, ``bed_offset`` (m
         from the axis), ``width`` and ``area`` (at ``check_level``), ``area_jump`` (change of that area from the
-        previous section, |Δ ln A|), ``open_end`` (at ``top_level``) and ``crosses_next`` (at ``check_level``).
+        previous section, ``|Δ ln A|``), ``open_end`` (at ``top_level``) and ``crosses_next`` (at ``check_level``).
     """
     if sections is None:
         if axis is None or dx is None:

@@ -3,15 +3,17 @@ SWAN: user guide
 
 .. currentmodule:: environmentaltools.models.swan
 
-This page explains how to set up, run and analyse SWAN with
-``environmentaltools.models.swan``. After the installation and a quick start,
-it follows the four blocks of the workflow, in the order of the work: the model
-(grids, boundaries, physics and outputs), the cases, the runs and the analysis.
-The reference of every function is in :doc:`../models` (section *SWAN*).
+This page takes you from nothing to the results of SWAN for your coast, in
+twelve steps, in the order of the work: install the model, check that it runs,
+prepare your data, build the model, define the cases, run them and analyse
+them. Every step says what you need, what you do, what you get and how to check
+it before going on. The annexes at the end hold the details: the SWAN files,
+the outputs, the parameters, the common problems. The reference of every
+function is in :doc:`../models` (section *SWAN*).
 
 .. contents:: On this page
    :local:
-   :depth: 2
+   :depth: 1
 
 
 What it does and limitations
@@ -33,7 +35,7 @@ Limitations of the module:
 
 - **Stationary runs.** Every case is one stationary computation
   (``MODE STATIONARY TWODIMENSIONAL``) for one sea state; time series are
-  rebuilt from many cases (see `Coupling`_).
+  rebuilt from many cases (see `Annex E. Coupling`_).
 - **Waves only.** No currents, water levels other than a constant level per
   case, or sediment transport (see SWAN → COPLA → Kobayashi and CSHORE in
   :doc:`../models`).
@@ -43,8 +45,8 @@ Limitations of the module:
   spectra from another model (e.g. a regional hindcast) are not read.
 - **Structured grids.** Regular and curvilinear grids (Delft3D/RGFGRID
   ``.grd`` + ``.dep``); no unstructured meshes, obstacles or vegetation (they
-  can be added as named commands, see `Physics and numerics`_, but the module
-  does not check them).
+  can be added as named commands, see step 7, but the module does not check
+  them).
 
 Conventions used everywhere in the module:
 
@@ -57,16 +59,80 @@ Conventions used everywhere in the module:
   node of the grid file.
 
 
-Executable and installation
----------------------------
+The steps at a glance
+---------------------
 
-**The Python side.** The module is part of ``environmentaltools`` and needs
-nothing beyond its base dependencies (``numpy``, ``pandas``, ``scipy``,
-``matplotlib``, ``openpyxl``, ``pyyaml``). ``plot_wave_field`` also needs
-``cartopy``.
+.. list-table::
+   :header-rows: 1
+   :widths: 6 34 30 30
 
-**SWAN on macOS and Linux/WSL.** It is compiled from the source code of the
-SWAN website with a Fortran compiler (gfortran), ``make`` and ``perl``::
+   * - Step
+     - What you do
+     - How
+     - What you check
+   * - 1
+     - `Step 1. Compile SWAN`_
+     - ``make``, once per computer (or Delft3D on Windows)
+     - ``swan.exe`` runs
+   * - 2
+     - `Step 2. Install environmentaltools and point it to SWAN`_
+     - ``pip``; ``SWAN_EXE``
+     - ``--help`` answers
+   * - 3
+     - `Step 3. Check the installation with the idealised beach`_
+     - ``new`` + ``all``
+     - every grid converges, Hs as described
+   * - 4
+     - `Step 4. Prepare your data`_ (outside the workflow)
+     - your own tools
+     - the checklist of each input
+   * - 5
+     - `Step 5. Create your project and describe the grids`_
+     - ``new``; section ``grids`` of ``swan.yaml``
+     - —
+   * - 6
+     - `Step 6. Check the grids and choose the boundaries`_
+     - :func:`inspect_grids`; ``boundaries``
+     - the grids figure and the table of stretches
+   * - 7
+     - `Step 7. Set the physics and the outputs`_
+     - ``physics``, ``numerics``, ``outputs``
+     - —
+   * - 8
+     - `Step 8. Define the cases`_
+     - the sea states table; the variants table (optional)
+     - one row per state, one per variant
+   * - 9
+     - `Step 9. Prepare the cases and review them`_
+     - ``prepare``
+     - ``cases_overview.xlsx``, the command files
+   * - 10
+     - `Step 10. Run the cases`_
+     - ``run``
+     - ``OK`` per case; ``PRINT`` if not
+   * - 11
+     - `Step 11. Analyse the results`_
+     - ``postprocess``
+     - ``convergence.xlsx``, ``points.xlsx``, maps
+   * - 12
+     - `Step 12. Change something and run again`_
+     - the same steps, or ``all``
+     - only what changed is redone
+
+Every command of the steps is ``python -m environmentaltools.models.swan
+<step> swan.yaml``; the same steps are functions for Python (see
+`Annex F. The workflow from Python`_).
+
+
+Step 1. Compile SWAN
+--------------------
+
+:You need: on macOS and Linux/WSL, a Fortran compiler (gfortran), ``make`` and
+   ``perl``; on Windows, nothing to compile.
+:You get: the executable ``swan.exe`` (``swan_omp.exe`` on Windows).
+
+**macOS and Linux/WSL.** Compile it from the source code of the SWAN website,
+once per computer::
 
     # macOS
     brew install gcc                                  # gfortran
@@ -84,151 +150,269 @@ errors in under a minute. The executable needs the gcc libraries of the
 computer it was built on (``libquadmath``): build it again if gcc is removed or
 upgraded, and use one build per computer.
 
-**SWAN on Windows.** Either the ``swan_omp.exe`` that ships with Delft3D 4
-(under ``…\x64\swan\bin`` or ``kernels\x64\bin``; the one used to validate the
-module) or the Windows build of the SWAN website (``SWAN-41.51-Windows.exe``).
+**Windows.** Either the ``swan_omp.exe`` that ships with Delft3D 4 (under
+``…\x64\swan\bin`` or ``kernels\x64\bin``; the one used to validate the module)
+or the Windows build of the SWAN website (``SWAN-41.51-Windows.exe``).
 
-**Where the module looks for it** (:func:`swan_executable`), in this order:
+:Check: run ``swan.exe`` in an empty folder: it stops at once and writes in
+   ``Errfile`` ``Terminating error: Input file missing`` (SWAN reads its
+   commands from a file called ``INPUT``; the module writes it).
 
-1. the environment variable ``SWAN_EXE``;
-2. ``executable`` in the project file: a path, or a list of paths (one per
-   computer; the first that exists is used);
+
+Step 2. Install environmentaltools and point it to SWAN
+-------------------------------------------------------
+
+:You need: Python ≥ 3.12 and the executable of step 1.
+:You get: the module ``environmentaltools.models.swan``, which finds SWAN by
+   itself.
+
+Install the package in an environment of its own (see :doc:`../installation`);
+the SWAN module needs only the base dependencies (:func:`plot_wave_field` also
+needs ``cartopy``)::
+
+    conda create -n environmentaltools python=3.12
+    conda activate environmentaltools
+    pip install -e /path/to/environmentaltools        # a clone of the repository
+
+Then tell it where SWAN is. The module looks for it (:func:`swan_executable`)
+in this order:
+
+1. the environment variable ``SWAN_EXE``
+   (``export SWAN_EXE=/path/to/swan4151/swan.exe``, e.g. in your
+   ``~/.zshrc``);
+2. ``executable`` in the project file: a path, or a list of paths, one per
+   computer (the first that exists is used);
 3. with ``executable: auto`` (the default), the first ``swan_omp.exe``,
    ``swan.exe``, ``swan_omp`` or ``swan`` found under ``search_dirs`` (e.g.
    ``C:/Program Files/Deltares``) or on the ``PATH``.
 
 On Windows the folders with the Delft3D DLLs are added to the ``PATH`` of the
-run (not the ``guis`` ones, which give the error 0xC0000139). The number of
-OpenMP threads is ``threads`` of the project file or ``--threads`` (all cores by
-default). SWAN reads its commands from a file called ``INPUT`` in the folder it
-runs in; :func:`run` takes care of that.
+run (not the ``guis`` ones, which give the error 0xC0000139).
+
+:Check: ``python -m environmentaltools.models.swan --help`` lists the steps
+   (``new``, ``prepare``, ``run``, ``postprocess``, ``all``).
 
 
-Quick start
------------
+Step 3. Check the installation with the idealised beach
+-------------------------------------------------------
 
-With SWAN installed (``SWAN_EXE`` set, see above), a new project runs as it
-comes:
+:You need: steps 1 and 2.
+:You get: a project that runs as it comes, to see the whole workflow before
+   using your data. If something fails later, you will know it is the data, not
+   the installation.
+
+.. code-block:: bash
+
+   python -m environmentaltools.models.swan new swan_demo
+   python -m environmentaltools.models.swan all swan_demo/swan.yaml --threads 2
+
+- ``new`` (:func:`new_project`) writes the project file
+  ``swan_demo/swan.yaml`` and, in ``swan_demo/inputs/``, the bathymetry of a
+  straight beach with a constant slope (``bathymetry.xyz``, 40 m deep at the
+  offshore boundary, coast 8 km away; :func:`planar_beach`), three sea states
+  (``states.csv``: calm, moderate, storm) and four output points along a
+  cross-shore profile at 20, 10, 5 and 2 m depth (``points.csv``). The model
+  has an outer grid of 30 × 8 km (250 m) forced along its offshore side and a
+  grid of 4 × 5 km (50 m) nested in it.
+- ``all`` prepares the cases (``cases/``), runs them (``results/``) and
+  analyses them (``postprocess/``). About 20 s with 2 threads; ``--threads``
+  sets how many cores SWAN uses (all by default).
+
+:Check: the screen ends with ``OK`` for the three cases, and:
+
+   - ``postprocess/convergence.xlsx``: every grid of every case converged
+     (``converged`` true, ``errors`` 0);
+   - ``postprocess/points.xlsx``: in the storm (Hs 4 m, Tp 12 s, from 165°,
+     wind 15 m/s), Hs on the nested grid is 4.11 m at P20, 4.09 m at P10,
+     2.66 m at P05 and 1.20 m at P02 (the waves break in shallow water);
+   - ``postprocess/maps/storm.png``: Hs on the nested grid with the direction
+     arrows and the points.
+
+The project file ``swan.yaml`` is the only file you edit from now on. Every
+option is explained in the file itself, in four blocks in the order of the
+work: **1 the model** (grids, boundaries, physics, numerics and outputs, the
+same in every case), **2 the cases** (sea states × variants), **3 the runs**
+and **4 the analysis**. The next steps fill them for your coast.
+
+
+Step 4. Prepare your data
+-------------------------
+
+:You need: the data of your coast.
+:You get: the input files of the model, in ``inputs/`` of your project (step 5).
+
+This step is done **outside the workflow** and is the only one that depends on
+your site: the workflow takes the inputs below as they are, so they must meet
+their checklist. Each project prepares them with its own scripts (and, where
+they help, other modules of ``environmentaltools``) and keeps those scripts
+with the project.
+
+**The grids.** Decide how many grids and where: a coarse outer grid that
+reaches deep water and the open-sea boundary, and finer grids nested in it
+around the area of interest. Two kinds:
+
+- **regular**: just its origin, rotation, spacing and number of nodes, written
+  in ``swan.yaml`` (step 5);
+- **curvilinear**: drawn with Delft3D RGFGRID (``.grd``), usually with its depth
+  (``.dep``, positive downwards). An existing Delft3D-WAVE project gives them
+  as they are.
+
+Checklist: projected coordinates in metres, the same in every grid, the
+bathymetry and the points; every nested grid inside its parent; the outer grid
+wide enough that its lateral sides stay away from the nested grids (see step
+6).
+
+**The bathymetry** (for grids without ``.dep``). xyz points interpolated onto
+the nodes. Checklist:
+
+- **one text file** (or csv) with x, y and depth or elevation in columns
+  (``columns`` tells which; ``positive_down: false`` for elevations);
+- in the coordinates of the grids;
+- **depths from the reference of the water level**: ``set: level`` and the
+  ``level`` of each state are added to them;
+- **covers every grid completely**: the nodes outside the cloud of points take
+  the depth of the nearest point, **without a warning**, so a grid that
+  reaches beyond the data gets a false bottom there;
+- land included (negative depths) where the grids reach the coast: dry nodes
+  are written with ``set: depmin``.
+
+When the bathymetry comes from several sources (e.g. a nautical chart offshore
+and a survey near the coast), combining them is part of this step: bring them
+to the same coordinates and datum, decide which one rules where and how they
+join, and save the result as one file.
+
+**The sea states.** A table (csv or Excel), one row per state, with an id and,
+at the open-sea boundary: Hs (m), Tp (s), mean direction (° nautical) and,
+optionally, wind speed (m/s) and direction (° nautical), directional
+spreading and water level. Checklist: directions nautical (coming from); one
+id per row, also the name of its folder. They usually come from a long series
+(a hindcast or a buoy, see :doc:`../download`) reduced to a few hundred states
+with the maximum dissimilarity algorithm
+(:func:`~environmentaltools.temporal.maximum_dissimilarity_algorithm`).
+
+**The output points.** A csv with ``name, x, y`` in the coordinates of the
+grids: buoys, gauges, the points where you need the series.
+
+:Check: each input meets its checklist. The grids, the bathymetry and the
+   points are checked again, in practice, by the figure and the table of
+   step 6.
+
+
+Step 5. Create your project and describe the grids
+--------------------------------------------------
+
+:You need: the grids and the bathymetry of step 4.
+:You get: the section ``grids`` of ``swan.yaml`` filled for your coast.
+
+Create the project and put your files in ``inputs/`` (replace the ones of the
+idealised beach):
 
 .. code-block:: bash
 
    python -m environmentaltools.models.swan new my_coast
-   python -m environmentaltools.models.swan all my_coast/swan.yaml
+   cp bathymetry.xyz states.csv points.csv my_coast/inputs/
+   cp outer.grd outer.dep inner.grd inner.dep my_coast/inputs/     # curvilinear grids, if any
 
-``new`` (:func:`new_project`) creates ``my_coast/swan.yaml`` and
-``my_coast/inputs/`` with the bathymetry of an idealised straight beach, three
-sea states and four output points. The project file is the only file to edit;
-it has four blocks, in the order of the work:
+In ``my_coast/swan.yaml``, set ``project`` (the name SWAN writes in its files,
+up to 16 characters) and replace the grids of the idealised beach with yours.
+Each grid of ``grids:`` is one SWAN computation per case; a grid nested in
+another one runs after it:
 
-1. **The model**: grids and their boundaries, physics, numerics and outputs,
-   the same in every case. As it comes, an outer grid of 30 × 8 km forced along
-   its offshore side and a finer grid nested in it.
-2. **The cases**: the sea states table (one row per state) and, optionally,
-   the variants table (one row per change of the model). The cases are states ×
-   variants.
-3. **The runs**: the SWAN executable, threads and where the results go.
-4. **The analysis**: which map figures to draw.
+.. code-block:: yaml
 
-``all`` writes the cases, runs them and leaves the tables and figures in
-``postprocess/`` (about half a minute). Then replace block 1 with your coast
-(the grids and their bathymetry) and the tables of ``inputs/`` with your sea
-states and points. The sections below explain each block.
+   grids:
+     outer:
+       grd: inputs/outer.grd       # curvilinear (Delft3D/RGFGRID)
+       dep: inputs/outer.dep       # depth at the nodes, positive downwards
+     inner:
+       regular: {xp: 13000, yp: 3000, alp: 0, dx: 50, dy: 50, nx: 81, ny: 101}
+       bathymetry: {file: inputs/bathymetry.xyz, columns: [0, 1, 2], positive_down: true, method: linear}
+       nested_in: outer
 
-**The steps**, from Python or from the terminal. Block 1 has no step of its
-own: ``prepare`` writes it into every case. Every option of the project file is
-explained in the file itself (``swan.TEMPLATE``)::
+- **curvilinear**: ``grd`` and ``dep``; without ``dep``, ``bathymetry``
+  interpolates the xyz points onto its nodes;
+- **regular**: ``regular: {xp, yp, alp, dx, dy, nx, ny}`` (origin, rotation of
+  the x axis in degrees counter-clockwise from East, spacing and number of
+  nodes along x and y) and ``bathymetry``;
+- **nesting**: ``nested_in: <parent>``. The nested grid is forced by the 2-D
+  spectra of its parent on **every node of its perimeter**, in the order of
+  Delft3D-WAVE: the parent writes them (``SPEC2D ABS``) and the nested grid
+  reads them (``BOUN NEST … CLOSED``). Coordinates, bathymetry and nesting
+  points are the same as those of Delft3D-WAVE for the same grids.
+
+Dry nodes are written with ``set: depmin`` (0.05 m), as Delft3D-WAVE does. To
+try settings before having the real grids, keep the idealised beach, or write
+another one with :func:`planar_beach`.
+
+
+Step 6. Check the grids and choose the boundaries
+-------------------------------------------------
+
+:You need: the section ``grids`` of step 5 (``boundaries`` can still be
+   missing).
+:You get: the section ``boundaries`` of the outer grid, and a figure of the
+   grids to keep with the project.
+
+Draw the grids and list the stretches of water along their sides, from Python
+(:func:`inspect_grids`)::
 
     from environmentaltools.models import swan
 
-    cfg = swan.load_config("swan.yaml")
-    swan.prepare(cfg)          # 2. one folder per case + cases_overview.xlsx to review them
-    swan.run(cfg)              # 3. run the cases without result
-    swan.postprocess(cfg)      # 4. points.xlsx, convergence.xlsx, maps of chosen cases
+    stretches = swan.inspect_grids("my_coast/swan.yaml", points="my_coast/inputs/points.csv",
+                                   file_name="my_coast/grids.png", table_file="my_coast/stretches.xlsx")
+    print(stretches[["grid", "side", "segment_ij", "depth_mean", "length_km"]])
 
-.. code-block:: bash
+The figure draws every grid (the depth of the first one, the outline of the
+others), each stretch of water along their sides coloured by its mean depth
+and labelled with its side and its ``segment_ij``, and the points. **The
+open-sea boundary is usually the longest, deepest stretch**; short or shallow
+ones are coast, harbours or river mouths.
 
-   python -m environmentaltools.models.swan prepare swan.yaml
-   python -m environmentaltools.models.swan run swan.yaml [--case NAME] [--variant NAME] [--filter TEXT] [--threads N] [--again]
-   python -m environmentaltools.models.swan postprocess swan.yaml [--again]
-   python -m environmentaltools.models.swan all swan.yaml
+Write it in the outer grid (a grid that is not nested needs ``boundaries``,
+the stretches where the sea state of each case enters):
 
-Every step only does what is pending: change a row of a table and the same
-calls write, run and postprocess those cases again, leaving the rest untouched.
+.. code-block:: yaml
 
+   grids:
+     outer:
+       grd: inputs/outer.grd
+       dep: inputs/outer.dep
+       boundaries:
+         - segment_ij: [81, 0, 81, 192]     # copied from the table of stretches
 
-Block 1: the model
-------------------
-
-Grids and bathymetry
-~~~~~~~~~~~~~~~~~~~~
-
-Each grid of ``grids:`` is one SWAN computation per case, in order: a grid
-nested in another one runs after it. A grid is either
-
-- **curvilinear**: ``grd`` (Delft3D/RGFGRID grid file) and ``dep`` (depth at
-  the nodes, positive downwards), or
-- **regular**: ``regular: {xp, yp, alp, dx, dy, nx, ny}`` (origin, rotation of
-  the x axis in degrees counter-clockwise from East, spacing and number of
-  nodes along x and y).
-
-Without ``dep``, ``bathymetry: {file, columns, positive_down, method}``
-interpolates xyz points (any text file, or a csv) onto the nodes. Dry nodes are
-written with ``set: depmin`` (0.05 m), as Delft3D-WAVE does.
-
-**Nesting.** A grid with ``nested_in: <parent>`` is forced by the 2-D spectra
-of its parent on **every node of its perimeter**, in the order of
-Delft3D-WAVE: the parent writes them (``SPEC2D ABS``) and the nested grid reads
-them (``BOUN NEST … CLOSED``). Coordinates, bathymetry and nesting points are
-the same as those of Delft3D-WAVE for the same grids.
-
-**An idealised coast.** :func:`planar_beach` writes the xyz bathymetry of a
-straight beach with a constant slope (the coast along x); the project of
-:func:`new_project` uses it. Useful to try settings before having the real
-grids.
-
-Boundaries
-~~~~~~~~~~
-
-A grid that is not nested needs ``boundaries:``, a list of the stretches where
-the sea state of each case enters:
-
-- ``side: S`` — a whole side of the grid (``N``, ``NW``, ``W``, ``SW``, ``S``,
+- ``side: S``: a whole side of the grid (``N``, ``NW``, ``W``, ``SW``, ``S``,
   ``SE``, ``E``, ``NE``, in the sense of SWAN's ``BOUN SIDE``);
-- ``segment_ij: [i1, j1, i2, j2]`` — from one node to another;
-- ``segment_xy: [[x1, y1], [x2, y2], …]`` — through points;
+- ``segment_ij: [i1, j1, i2, j2]``: from one node to another;
+- ``segment_xy: [[x1, y1], [x2, y2], …]``: through points;
 - with ``variable:``, the sea state changes along the stretch:
   ``[{s: 0, hs: 0.78, dir: 19}, {s: 36747, hs: 1.0}]`` (``s`` = distance in m
   from its first point; ``hs`` and ``tp`` are factors on the state; ``dir`` an
   offset in degrees). :func:`boundary_distances` gives the distances of a
   ``segment_ij``.
 
-**Which stretch is the open sea.** :func:`inspect_grids` reads the grids of the
-project file (``boundaries`` can still be missing) and draws and lists every
-stretch of water along their sides with its ``segment_ij``, depths and
-length::
-
-    swan.inspect_grids("swan.yaml", points="inputs/points.csv",
-                       file_name="grids.png", table_file="stretches.xlsx")
-
-The open-sea boundary is usually the longest, deepest stretch; short or shallow
-ones are coast, harbours or river mouths.
-
 **Lateral sides.** A side that is not forced lets no energy in: its shadow, a
 wedge of the wave direction ± ~30° from where the boundary meets the coast,
 spreads into the grid. Force every open-sea side, or make the outer grid wide
 enough for the shadow to stay away from the nested grids and the points (the
-template does the latter). :func:`plot_grids` draws the grids, the forced
-stretches and the points.
+idealised beach does the latter).
 
-Physics and numerics
-~~~~~~~~~~~~~~~~~~~~
+:Check: :func:`plot_grids` draws the grids with the forced stretches and the
+   points (``swan.plot_grids(swan.load_config("my_coast/swan.yaml")).figure.savefig("boundaries.png")``):
+   the forced stretches are the open sea, every point is inside the grid where
+   you want it, and the lateral shadows stay away from the points.
 
-``physics:`` and ``numerics:`` are **named SWAN commands**, written in the
-command file verbatim and in this order. The names only serve to change or
-remove one in a variant (``physics.wcap = WCAP KOMEN delta=1``; ``off`` or
-``null`` removes it), so any other SWAN command can be added. The defaults are
-the stationary set-up of SWAN 41.51 validated against Delft3D-WAVE 4.07 (see
-`Validation and minimal example`_):
+
+Step 7. Set the physics and the outputs
+---------------------------------------
+
+:You need: the grids of steps 5 and 6.
+:You get: the rest of block 1 of ``swan.yaml``, the same in every case.
+
+**Physics and numerics.** ``physics:`` and ``numerics:`` are **named SWAN
+commands**, written in the command file verbatim and in this order. The names
+only serve to change or remove one in a variant (step 8), so any other SWAN
+command can be added. The template has the stationary set-up of SWAN 41.51
+validated against Delft3D-WAVE 4.07:
 
 .. list-table::
    :header-rows: 1
@@ -263,39 +447,42 @@ the stationary set-up of SWAN 41.51 validated against Delft3D-WAVE 4.07 (see
      - Stop when 97 % of the wet nodes meet the criteria, or after 50
        iterations
 
-``spectral_grid`` (36 directions, 25 frequencies from 0.05 to 1 Hz), ``set``
-(level, North direction, ``depmin``, gravity, density) and
-``boundary_spectrum`` (JONSWAP γ = 3.3, peak period, directional spreading as
-a power of cos, 4) complete the model.
+``spectral_grid`` (36 directions, 25 frequencies from 0.05 to 1 Hz; ``fmin``
+well below the peak frequency of the longest swell), ``set`` (level, North
+direction, ``depmin``, gravity, density) and ``boundary_spectrum`` (JONSWAP
+γ = 3.3, peak period, directional spreading as a power of cos, 4) complete the
+model. Which ones to calibrate: `Annex C. Key parameters and calibration`_.
 
-What each grid writes
-~~~~~~~~~~~~~~~~~~~~~
+**What each grid writes** (``outputs:``):
 
-``outputs:`` says what each grid writes:
-
-- ``points``: a csv with ``name, x, y`` (grid coordinates). Every grid that
-  contains a point writes it (``points_<grid>.tab``) with the quantities of
-  ``point_quantities`` (default: ``XP, YP, DEPTH, HSIGN, TPS, DIR, DSPR,
-  WIND``); with ``point_spectra: true`` also their 2-D spectra
-  (``spec_<grid>.sp2``).
-- ``maps``: per grid, the quantities on every node (or a ``subgrid: [ix1, ix2,
-  iy1, iy2]``) in ``map_<grid>.tab``. ``store: archive`` keeps a heavy map only
-  in ``archive_dir`` of the computing machine (block 3).
+- ``points``: the csv of step 4. Every grid that contains a point writes it
+  (``points_<grid>.tab``) with the quantities of ``point_quantities``
+  (default: ``XP, YP, DEPTH, HSIGN, TPS, DIR, DSPR, WIND``); with
+  ``point_spectra: true`` also their 2-D spectra (``spec_<grid>.sp2``).
+- ``maps``: per grid, the quantities on every node (or a ``subgrid: [ix1,
+  ix2, iy1, iy2]``) in ``map_<grid>.tab``. ``store: archive`` keeps a heavy
+  map only in ``archive_dir`` of the computing machine (step 10).
 - ``figures: {quantity: hs, dpi: 120, n_arrows: 20}``: a PNG of the maps of
   every case, drawn by ``run`` on the computing machine and copied with the
   results (useful when the maps stay archived).
 
 
-Block 2: the cases
-------------------
+Step 8. Define the cases
+------------------------
 
-Sea states and variants
-~~~~~~~~~~~~~~~~~~~~~~~
+:You need: the model of steps 5 to 7 and the sea states of step 4.
+:You get: block 2 of ``swan.yaml``: the cases are every sea state × every
+   active variant.
 
-**Sea states** (``states: file``, csv or Excel; ``states: sheet`` for a sheet):
-one row per state and one case per state. ``states: id`` is the column with the
-name of the state (the name of its folder) and ``states: columns`` maps the
-columns of the table to the ones the module uses:
+**Sea states.** Point block 2 to your table and map its columns:
+
+.. code-block:: yaml
+
+   states:
+     file: inputs/states.csv      # csv or Excel (sheet: for a sheet)
+     id: id                       # column with the name of each state (and of its folder)
+     columns: {Hs: Hs, Tp: Tp, Dir: DirM, Vv: Vv, DirV: DirV, spreading: null, level: null}
+     min_wind: 0.01
 
 .. list-table::
    :header-rows: 1
@@ -315,109 +502,254 @@ columns of the table to the ones the module uses:
      - Optional: directional spreading of the boundary spectrum and water level
        (m) of that state; else those of the project file.
 
-Other columns (a date, a weight…) are allowed and ignored. The states usually come from a long series reduced to a few hundred cases with the
-maximum dissimilarity algorithm
-(:func:`~environmentaltools.temporal.maximum_dissimilarity_algorithm`);
-the series, from a hindcast or a buoy (see :doc:`../download`).
+Other columns (a date, a weight…) are allowed and ignored.
 
-**Variants** (optional): changes of the model run with every state, e.g. to
-calibrate or for a sensitivity analysis. In a table (``variants_file``: column
-``variant`` and one column per changed key written with dots, e.g.
-``physics.wcap``, ``boundary_spectrum.spreading_value``, ``numerics.accur``;
-empty cell = as in the project file, ``off`` removes a command;
-:func:`read_variants_table`) or under ``variants:`` in the project file.
-``active_variants`` chooses which ones are prepared and run (all by default).
-The grids cannot change in a variant (that is another project).
-
-The cases are every state × every active variant, one folder per variant:
-``<variant>/<state>`` (without variants, just ``<state>``). Switching a variant
-on or off leaves the cases of the others as they are.
-
-Preparing the cases
-~~~~~~~~~~~~~~~~~~~
-
-The step ``prepare`` (:func:`prepare`) builds every case in memory and compares
-it with the one on disk: a case whose state or variant changed is written again
-(every case, if the grids or the points changed) and its result becomes
-pending; the rest are kept. It writes:
-
-- ``cases_dir/_common/``: the grid and bottom files, the nesting points and
-  the output points;
-- ``cases_dir/cases.csv``: one row per case with its state, variant and status;
-- ``cases_dir/<case>/``: one command file per grid (``INPUT_<k>_<grid>``, in
-  the order they run) and ``case.json`` (state, variant, stages);
-- ``cases_overview.xlsx`` (:func:`write_overview`): the cases with their state
-  and status and the variants side by side. **Review it before running.**
-
-Key parameters and calibration
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+**Variants** (optional): changes of the model run with every state, to
+calibrate or for a sensitivity analysis. Best in a table (``variants_file``,
+:func:`read_variants_table`): column ``variant`` and one column per changed key
+written with dots; **an empty cell means "as in the project file"** and ``off``
+removes a command:
 
 .. list-table::
    :header-rows: 1
-   :widths: 30 70
+   :widths: 20 40 40
 
-   * - Parameter
-     - Effect
-   * - ``physics.wcap`` (``delta``)
-     - Whitecapping: wave height and period in deep and intermediate water,
-       mostly for wind seas. ``delta=0`` and ``delta=1`` are the two usual
-       Komen settings.
-   * - ``physics.breaking`` (γ)
-     - Wave height in the surf zone: Hs/h stays around 0.5–0.6 in shallow
-       water with γ = 0.73.
-   * - ``physics.friction``
-     - Dissipation over a wide shallow shelf; lower values (0.038, proposed for
-       swell) dissipate less.
-   * - ``boundary_spectrum``
-     - Shape (γ of JONSWAP) and directional spreading of the incoming waves:
-       the spreading controls how much energy reaches sheltered areas.
-   * - ``spectral_grid``
-     - Directional resolution (10° with 36 directions) and frequency range:
-       ``fmin`` must be well below the peak frequency of the longest swell.
-   * - ``numerics.accur``
-     - Convergence: the percentage of wet nodes and the maximum number of
-       iterations.
-   * - Grid spacing
-     - Resolution of the surf zone and of the features that refract the
-       waves: a coarse outer grid and finer nested grids around the points.
+   * - variant
+     - description
+     - physics.wcap
+   * - base
+     - validated set-up
+     -
+   * - komen1
+     - as Delft3D-WAVE 4.07
+     - WCAP KOMEN delta=1
 
-**Calibration with the workflow.** Each trial is a row of the variants table,
-run first on a small sample of states (``--filter``, ``--case``, or a short
-states table) and then on all of them. Comparing with **measurements** is done
-outside the workflow: :func:`read_points` gives every case × grid × point with
-its sea state, ready to compare with a buoy, e.g. by direction sectors.
+Any key of block 1 except the grids can change (``boundary_spectrum.spreading_value``,
+``numerics.accur``…); the grids cannot (that is another project). Variants can
+also go under ``variants:`` in ``swan.yaml``. ``active_variants`` chooses
+which ones are prepared and run (all by default).
+
+The cases are every state × every active variant, one folder per variant:
+``<variant>/<state>`` (without variants, just ``<state>``). Switching a
+variant on or off leaves the cases of the others as they are.
+
+:Check: the ids are unique and the columns of ``states: columns`` exist in
+   your table.
 
 
-Block 3: the runs
------------------
+Step 9. Prepare the cases and review them
+-----------------------------------------
 
-Running
-~~~~~~~
+:You need: steps 5 to 8.
+:You get: one folder per case in ``cases/`` (what SWAN reads) and
+   ``cases/cases_overview.xlsx``.
+
+.. code-block:: bash
+
+   python -m environmentaltools.models.swan prepare my_coast/swan.yaml
+
+The step ``prepare`` (:func:`prepare`) builds every case in memory and compares
+it with the one on disk: new and changed cases are written (their result
+becomes pending), the rest are kept. It writes:
+
+- ``cases/_common/``: the grid and bottom files, the nesting points and the
+  output points, shared by every case;
+- ``cases/<case>/``: one command file per grid (``INPUT_<k>_<grid>``, in the
+  order they run) and ``case.json`` (state, variant, stages);
+- ``cases/cases.csv``: one row per case with its state, variant and status;
+- ``cases/cases_overview.xlsx`` (:func:`write_overview`).
+
+:Check: **before running**, ``cases_overview.xlsx``: the sheet ``cases`` (every
+   case with its sea state, as read from your table and as written), the sheet
+   ``variants`` (every value a variant can change, base and variants side by
+   side, in orange what a variant changes) and the sheet ``grids`` (grids in
+   computation order, nodes, parent). Open one command file
+   (``cases/<case>/INPUT_1_<grid>``): the boundary, the wind and the physics
+   are written in SWAN's language, as SWAN will read them (Annex A).
+
+
+Step 10. Run the cases
+----------------------
+
+:You need: the cases of step 9 and SWAN (step 2).
+:You get: ``results/<case>/``: the tables and maps of each grid, SWAN's
+   reports and ``done.json``; ``results/run_log.csv``.
+
+.. code-block:: bash
+
+   python -m environmentaltools.models.swan run my_coast/swan.yaml --threads 4
+   python -m environmentaltools.models.swan run my_coast/swan.yaml --case storm         # only some cases
+   python -m environmentaltools.models.swan run my_coast/swan.yaml --variant komen1     # only a variant
+   python -m environmentaltools.models.swan run my_coast/swan.yaml --filter storm       # names with this text
+   python -m environmentaltools.models.swan run my_coast/swan.yaml --again              # repeat finished ones
 
 The step ``run`` (:func:`run`) runs the cases without ``done.json`` of the
 active variants, one after the other. For each case it copies the case and the
-``_common`` files to a local folder (``run_dir``, by default ``_run`` next to
-``results_dir``), runs every grid in order and copies the outputs to
-``results_dir/<case>``. A case is finished when every grid wrote its outputs;
-if the **first** case fails, the batch stops (the other cases would fail the
-same way). One line per case goes to ``results_dir/run_log.csv``.
+``_common`` files to a local folder (``run_dir``), runs every grid in order
+and copies the outputs to ``results/<case>``. A case is finished when every
+grid wrote its outputs; if the **first** case fails, the batch stops (the
+other cases would fail the same way). Interrupted? Run it again: it goes on
+where it stopped.
 
-- ``--case NAME``, ``--variant NAME``, ``--filter TEXT``: only some cases;
-  ``--again``: repeat finished ones.
-- ``timeout_hours``: limit per grid and case.
+In block 3 of ``swan.yaml``:
+
+- ``executable``, ``search_dirs``: see step 2;
+- ``threads``: OpenMP threads (all cores by default; ``--threads`` overrides
+  it);
+- ``timeout_hours``: limit per grid and case;
+- ``run_dir``: the local folder where SWAN runs (by default ``_run`` next to
+  ``results_dir``). ``run_dir`` on a local disk and ``results_dir`` on a
+  network or synced folder is the usual set-up: SWAN computes locally and only
+  what is useful is copied;
 - ``keep_run_dir: true``: keep the local run folder of finished cases (it is
-  deleted by default); a failed case keeps it, to look at it.
-- ``run_dir`` on a local disk and ``results_dir`` on a network or synced
-  folder is the usual set-up: SWAN computes locally and only what is useful is
-  copied.
+  deleted by default; a failed case keeps it, to look at it);
+- ``archive_dir``: where the maps with ``store: archive`` stay.
 
-Outputs
-~~~~~~~
+:Check: ``[1/3] calm: OK (outer 0.02 min, inner 0.05 min)`` on the screen for
+   every case. A failed case: open ``PRINT_<grid>`` and ``Errfile_<grid>`` in
+   ``results/<case>`` first, then `Annex D. Common problems`_. The outputs are
+   described in `Annex B. The outputs`_.
 
-In ``results_dir/<case>/``:
+
+Step 11. Analyse the results
+----------------------------
+
+:You need: the results of step 10.
+:You get: in ``postprocess/``: ``points.xlsx``, ``convergence.xlsx`` and the
+   maps of the cases you choose.
+
+Choose the maps to draw in block 4 of ``swan.yaml``:
+
+.. code-block:: yaml
+
+   postprocess:
+     maps:
+       cases: [storm]        # a state without variant stands for that state in every active variant
+       quantity: null        # hs, tps, dir… (null → the first saved quantity)
+
+.. code-block:: bash
+
+   python -m environmentaltools.models.swan postprocess my_coast/swan.yaml
+
+The step ``postprocess`` (:func:`postprocess`) writes, when there are new
+results or ``swan.yaml`` changed (``--again``: anyway):
+
+- ``points.xlsx``: every finished case × grid × point, with the output
+  quantities and the sea state of the case (:func:`read_points`);
+- ``convergence.xlsx``: one row per case and grid with the accuracy reached,
+  the iterations, the errors and warnings of ``PRINT`` and the minutes
+  (:func:`summary`);
+- ``maps/<case>.png``: the maps of the cases of ``maps: cases``
+  (:func:`plot_case_maps`; :func:`map_cases` lists them), on the coordinates
+  of the grid, land and dry nodes blank.
+
+:Check: **first** ``convergence.xlsx``: every grid ``converged`` with
+   ``errors`` 0 (calm states, Hs ~0.2 m, often use up the iterations without
+   reaching the required percentage; their results are usually fine). Then
+   ``points.xlsx`` and the maps: the waves turn towards the coast and break in
+   shallow water.
+
+**Anything else, from Python.** Comparing with measurements is done outside
+the workflow: :func:`read_points` gives every case × grid × point with its sea
+state, ready to compare with a buoy, e.g. by direction sectors::
+
+    cfg = swan.load_config("my_coast/swan.yaml")
+    points = swan.read_points(cfg)                       # long table: case, grid, point, hs, tps, dir…
+    hs = points[points.grid == "inner"].pivot_table(index="case", columns="point", values="hs")
+    conv = swan.summary(cfg)
+    m = swan.read_map(cfg, "storm", "inner")             # one row per node
+    spec = swan.read_spectra_case(cfg, "storm", "inner") # 2-D spectra at the points
+    swan.spectrum_parameters(spec)                       # Hs, Tp and mean direction of each spectrum
+
+    swan.plot_map(cfg, "storm", "inner", "hs")           # one map with direction arrows
+    swan.plot_case_maps(cfg, "storm", file_name="storm.png")   # every map of a case
+    swan.plot_wave_field(cfg, "storm", "inner", fname="storm_publication.png")
+
+:func:`plot_wave_field` draws the same publication figure as
+:func:`~environmentaltools.models.delft3d.plot_wave_field` (cartopy basemap,
+coastline, arrows scaled by the field), so Delft3D and SWAN figures can be put
+side by side.
+
+
+Step 12. Change something and run again
+---------------------------------------
+
+Every step only does what is pending, so you can change anything and run the
+same steps again (or ``all``, which runs the three in a row):
+
+.. code-block:: bash
+
+   python -m environmentaltools.models.swan all my_coast/swan.yaml
+
+.. list-table::
+   :header-rows: 1
+   :widths: 40 60
+
+   * - You change
+     - What is redone
+   * - the grids, the bathymetry or the points
+     - every case (prepare, run, postprocess)
+   * - the rest of block 1 (physics, numerics, spectra, outputs…)
+     - every case
+   * - a row of the sea states table
+     - the cases of that state, in every active variant
+   * - a row of the variants table
+     - the cases of that variant
+   * - a new row (state or variant)
+     - the new cases only
+   * - ``active_variants``
+     - the cases of the variant switched on; the others are kept
+   * - block 4, or anything else of ``swan.yaml``
+     - the tables and map figures of ``postprocess``, without running
+
+``prepare`` prints how many cases it created, updated and kept (and why every
+case is written again, when the grids or points changed). ``run --again`` and
+``postprocess --again`` redo their step anyway.
+
+
+Annex A. SWAN files
+-------------------
+
+A **case** is a folder with one command file per grid, ``INPUT_<k>_<grid>``,
+plus the files of ``cases/_common/``. The workflow writes them all; this annex
+is for reading them. SWAN reads its commands from a file called ``INPUT`` in
+the folder it runs in: :func:`run` copies each command file there in turn.
+
+A command file (the outer grid of the storm of the idealised beach)::
+
+    PROJECT 'ideal_beach' '3'
+      'storm'
+      'grid outer'
+    SET LEVEL=0.00 NOR=90.00 DEPMIN=0.05 MAXMES=1000 MAXERR=2 GRAV=9.81 RHO=1025.0 INRHOG=1 NAUTICAL
+    MODE STATIONARY TWODIMENSIONAL
+    CGRID REGULAR 0 0 0 30000 8000 120 32 CIRCLE 36 0.05 1.0 24
+    INPGRID BOTTOM REGULAR 0 0 0 120 32 250 250
+    READINP BOTTOM 1.0 'bottom_outer.txt' 4 0 FREE
+    WIND 15.00 170.00
+    BOUN SHAPE JONSWAP 3.30 PEAK DSPR POWER
+    BOUN SIDE S CCW CONSTANT PAR 4.00 12.00 165.00 4.00
+    GEN3 KOMEN DRAG WU
+    ...
+    POINTS 'NEST1' FILE 'nest_inner.pts'
+    SPEC 'NEST1' SPEC2D ABS 'nest_inner.sp2'
+    POINTS 'PTS' FILE 'points.pts'
+    TABLE 'PTS' HEAD 'points_outer.tab' XP YP DEPTH HSIGN TPS DIR DSPR WIND
+    COMPUTE
+    STOP
+
+The nested grid reads the spectra of its parent (``BOUN NEST 'nest_inner.sp2'
+CLOSED``) instead of ``BOUN SHAPE``/``BOUN SIDE``. In ``_common/``:
+``bottom_<grid>.txt`` (depth at the nodes), the ``.grd`` of curvilinear grids,
+``nest_<grid>.pts`` (nesting points), ``points.pts`` and ``points.csv``.
+
+
+Annex B. The outputs
+--------------------
+
+In ``results/<case>/``:
 
 - ``points_<grid>.tab``, ``map_<grid>.tab``, ``spec_<grid>.sp2``: the tables
-  and spectra of `What each grid writes`_ (block 1);
+  and spectra of step 7;
 - ``PRINT_<grid>``, ``Errfile_<grid>``: SWAN's report and errors (first place
   to look when a case fails), and ``screen_<grid>.log``: the screen output;
 - ``INPUT_<k>_<grid>`` and ``case.json``: what was run;
@@ -463,54 +795,107 @@ quantities; exception values become ``NaN``):
 
 The XP/YP of a table keep only 4 significant digits (in UTM, ±50 m in x and
 ±500 m in y): to place map values, use the grid coordinates, as the figures of
-the module do.
+the module do (:func:`read_map`).
 
 
-Block 4: the analysis
----------------------
+Annex C. Key parameters and calibration
+---------------------------------------
 
-Postprocessing, data extraction and figures
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+.. list-table::
+   :header-rows: 1
+   :widths: 30 70
 
-The step ``postprocess`` (:func:`postprocess`) writes in ``postprocess_dir``,
-only when there are new results or the project file changed:
+   * - Parameter
+     - Effect
+   * - ``physics.wcap`` (``delta``)
+     - Whitecapping: wave height and period in deep and intermediate water,
+       mostly for wind seas. ``delta=0`` and ``delta=1`` are the two usual
+       Komen settings.
+   * - ``physics.breaking`` (γ)
+     - Wave height in the surf zone: Hs/h stays around 0.5–0.6 in shallow
+       water with γ = 0.73.
+   * - ``physics.friction``
+     - Dissipation over a wide shallow shelf; lower values (0.038, proposed for
+       swell) dissipate less.
+   * - ``boundary_spectrum``
+     - Shape (γ of JONSWAP) and directional spreading of the incoming waves:
+       the spreading controls how much energy reaches sheltered areas.
+   * - ``spectral_grid``
+     - Directional resolution (10° with 36 directions) and frequency range:
+       ``fmin`` must be well below the peak frequency of the longest swell.
+   * - ``numerics.accur``
+     - Convergence: the percentage of wet nodes and the maximum number of
+       iterations.
+   * - Grid spacing
+     - Resolution of the surf zone and of the features that refract the
+       waves: a coarse outer grid and finer nested grids around the points.
 
-- ``points.xlsx``: every finished case × grid × point, with the output
-  quantities and the sea state of the case (:func:`read_points`);
-- ``convergence.xlsx``: one row per case and grid with the accuracy reached,
-  the iterations, the errors and warnings of ``PRINT`` and the minutes
-  (:func:`summary`);
-- ``maps/<case>.png``: the maps of the cases listed in
-  ``postprocess: maps: cases`` (:func:`plot_case_maps`); a state without
-  variant (``storm``) stands for that state in every active variant
-  (:func:`map_cases`).
-
-**Review** ``convergence.xlsx``: calm states (Hs ~0.2 m) often use up the
-iterations without reaching the required percentage.
-
-The same from code::
-
-    points = swan.read_points(cfg)                       # long table: case, grid, point, hs, tps, dir…
-    hs = points[points.grid == "inner"].pivot_table(index="case", columns="point", values="hs")
-    conv = swan.summary(cfg)
-    m = swan.read_map(cfg, "storm", "inner")             # one row per node
-    spec = swan.read_spectra_case(cfg, "storm", "inner") # 2-D spectra at the points
-    swan.spectrum_parameters(spec)                       # Hs, Tp and mean direction of each spectrum
-
-    swan.plot_map(cfg, "storm", "inner", "hs")           # one map with direction arrows
-    swan.plot_case_maps(cfg, "storm", file_name="storm.png")   # every map of a case
-    swan.plot_wave_field(cfg, "storm", "inner", fname="storm_publication.png")
-
-The map figures use the coordinates of the grid (not the XP/YP of the tables),
-leave land and dry nodes blank and label the colour bar with the quantity and
-its units. :func:`plot_wave_field` draws the same publication figure as
-:func:`~environmentaltools.models.delft3d.plot_wave_field` (cartopy basemap,
-coastline, arrows scaled by the field), so Delft3D and SWAN figures can be put
-side by side.
+**Calibration with the workflow.** Each trial is a row of the variants table,
+run first on a small sample of states (``--filter``, ``--case``, or a short
+states table) and then on all of them. Comparing with **measurements** is done
+outside the workflow, with :func:`read_points` (step 11).
 
 
-Coupling
---------
+Annex D. Common problems
+------------------------
+
+**"SWAN could not be started (Exec format error)"**: the executable was built
+for another system (e.g. a Linux build on macOS). The case is marked as failed
+and, being the first one, the batch stops. Give one path per computer in
+``executable`` (list) or set ``SWAN_EXE``.
+
+**"SWAN executable not found"**: neither ``SWAN_EXE``, ``executable`` nor
+``auto`` (``search_dirs`` and the ``PATH``) found it.
+
+**"Illegal keyword: STATIONA" at the end of PRINT, as an error of every case**:
+command files written by earlier versions of the module end with
+``COMPUTE STATIONARY``. In stationary mode SWAN only reads that keyword with
+some compilers; a gfortran build computes and then stops with this error. The
+results are right; ``prepare`` writes the cases again with ``COMPUTE``.
+
+**The first case fails with a "missing outputs" error**: SWAN stopped before
+writing its tables. Look at ``PRINT_<grid>`` and ``Errfile_<grid>`` in
+``results/<case>`` (the run folder is also kept). Typical causes: a named
+command of ``physics``/``numerics`` that this SWAN version does not accept (they
+are written verbatim), or 0 m/s of wind with SWAN 41.51 because the wind columns
+are not where ``states: columns`` says (the module raises the speeds it reads to
+``min_wind``).
+
+**Error 0xC0000139 on Windows**: SWAN found the DLLs of the Delft3D GUI. The
+module only adds the DLL folders of the computational kernel; check that
+``SWAN_EXE`` or ``executable`` point to the kernel executable.
+
+**Calm states do not converge** (``converged`` false in ``convergence.xlsx``):
+the 50 iterations of ``NUM ACCUR`` are used up before 97 % of the nodes meet
+the criteria. Their results are usually fine; raise the iterations in a variant
+if needed.
+
+**A shadow along a side of the grid**: that side is not forced (step 6). Force
+it, or widen the outer grid.
+
+**A strange bottom near the edge of a grid**: the grid reaches beyond the
+bathymetry points, and those nodes took the depth of the nearest point
+(step 4). Extend the bathymetry or shrink the grid.
+
+**Land looks like very shallow water with Hs ≈ 0 in the outputs**: dry nodes
+are written with ``depmin``, and with ``SETUP`` SWAN gives them a small depth.
+The figures take land from the input bathymetry.
+
+**Directions turned by 90° or 180°**: the tables of the module are nautical
+(``SET NAUTICAL``). Outputs of Delft3D-WAVE extracted from NetCDF can be
+Cartesian; do not convert SWAN outputs again.
+
+**Every case is written and run again**: block 1 changed (the grids, the
+bathymetry, the points, the physics…); ``prepare`` prints why. A changed row
+only redoes its cases.
+
+**Reading the results stops for minutes on a synced folder** (Synology Drive,
+OneDrive with files on demand): the files are not on the computer. Make them
+available offline before reading many cases.
+
+
+Annex E. Coupling
+-----------------
 
 The module is not coupled online with other models of the repository. The
 links are through tables:
@@ -533,23 +918,28 @@ links are through tables:
   whitecapping ``delta``) and compared.
 
 
-Validation and minimal example
-------------------------------
+Annex F. The workflow from Python
+---------------------------------
 
-**Validation of the module.** The tests (``tests/test_models_swan.py``) do not
-need SWAN: they check the grids and their perimeter, the command files, the
-creation and update of cases and variants, the readers, the postprocessing, the
-figures and the command line (the run is replaced by a fake executable). The
-module was also validated against Delft3D-WAVE 4.07 (its SWAN 41.51) with the
-nested curvilinear grids of a real coast (Zonation and bias article, 2026):
-the grid coordinates, bathymetry and nesting points are identical to those of
-Delft3D-WAVE, and the results at the points agree within ±0.4 %.
+Every step is a function; the project file is the same::
 
-**Minimal example.** The project of ``new``: a straight beach with a constant
-slope (40 m deep at the offshore boundary, coast 8 km away), an outer grid of
-30 × 8 km (250 m) forced along its offshore side, a grid of 4 × 5 km (50 m)
-nested in it, three sea states and four points along a cross-shore profile at
-20, 10, 5 and 2 m depth. It runs the whole workflow in about half a minute:
+    from environmentaltools.models import swan
+
+    swan.new_project("my_coast")                       # step 5
+    cfg = swan.load_config("my_coast/swan.yaml")       # optional overrides: load_config(file, {"threads": 2})
+    swan.inspect_grids(cfg, file_name="grids.png")     # step 6
+    swan.prepare(cfg)                                  # step 9 (prepare)
+    swan.run(cfg)                                      # step 10 (run); run(cfg, variants=["komen1"]) for some
+    swan.postprocess(cfg)                              # step 11 (postprocess)
+
+The example ``examples/models - E01 - swan_workflow.py`` does the four blocks
+on the idealised beach with a second variant.
+
+**Minimal example.** The project of ``new`` (step 3) from Python: a straight
+beach with a constant slope, an outer grid of 30 × 8 km (250 m) forced along
+its offshore side, a grid of 4 × 5 km (50 m) nested in it, three sea states and
+four points along a cross-shore profile at 20, 10, 5 and 2 m depth. It runs the
+whole workflow in about half a minute:
 
 .. literalinclude:: swan_files/minimal_example.py
    :language: python
@@ -574,57 +964,13 @@ The states are calm (Hs 1 m, Tp 7 s, from 180°, no wind), moderate (2.5 m,
 10 s, 200°, wind 10 m/s) and storm (4 m, 12 s, 165°, wind 15 m/s). The waves
 refract towards the normal to the coast (180°), break in shallow water (Hs/h
 around 0.5 at 2 m depth) and the storm grows slightly with the wind before
-breaking. ``postprocess/maps/storm.png`` shows the storm on the nested grid.
+breaking.
 
-
-Common problems
----------------
-
-**"SWAN could not be started (Exec format error)"**: the executable was built
-for another system (e.g. a Linux build on macOS). The case is marked as failed
-and, being the first one, the batch stops. Give one path per computer in
-``executable`` (list) or set ``SWAN_EXE``.
-
-**"SWAN executable not found"**: neither ``SWAN_EXE``, ``executable`` nor
-``auto`` (``search_dirs`` and the ``PATH``) found it.
-
-**"Illegal keyword: STATIONA" at the end of PRINT, as an error of every case**:
-command files written by earlier versions of the module end with
-``COMPUTE STATIONARY``. In stationary mode SWAN only reads that keyword with
-some compilers; a gfortran build computes and then stops with this error. The
-results are right; ``prepare`` writes the cases again with ``COMPUTE``.
-
-**The first case fails with a "missing outputs" error**: SWAN stopped before
-writing its tables. Look at ``PRINT_<grid>`` and ``Errfile_<grid>`` in
-``results_dir/<case>`` (the run folder is also kept). Typical causes: a named
-command of ``physics``/``numerics`` that this SWAN version does not accept (they
-are written verbatim), or 0 m/s of wind with SWAN 41.51 because the wind columns
-are not where ``states: columns`` says (the module raises the speeds it reads to
-``min_wind``).
-
-**Error 0xC0000139 on Windows**: SWAN found the DLLs of the Delft3D GUI. The
-module only adds the DLL folders of the computational kernel; check that
-``SWAN_EXE`` or ``executable`` point to the kernel executable.
-
-**Calm states do not converge** (``converged`` false in ``convergence.xlsx``):
-the 50 iterations of ``NUM ACCUR`` are used up before 97 % of the nodes meet
-the criteria. Their results are usually fine; raise the iterations in a variant
-if needed.
-
-**A shadow along a side of the grid**: that side is not forced (see
-`Boundaries`_). Force it, or widen the outer grid.
-
-**Land looks like very shallow water with Hs ≈ 0 in the outputs**: dry nodes
-are written with ``depmin``, and with ``SETUP`` SWAN gives them a small depth.
-The figures take land from the input bathymetry.
-
-**Directions turned by 90° or 180°**: the tables of the module are nautical
-(``SET NAUTICAL``). Outputs of Delft3D-WAVE extracted from NetCDF can be
-Cartesian; do not convert SWAN outputs again.
-
-**Every case is written and run again**: the grids, the bathymetry or the
-points changed (``prepare`` prints why). A changed row only redoes its cases.
-
-**Reading the results stops for minutes on a synced folder** (Synology Drive,
-OneDrive with files on demand): the files are not on the computer. Make them
-available offline before reading many cases.
+**Validation of the module.** The tests (``tests/test_models_swan.py``) do not
+need SWAN: they check the grids and their perimeter, the command files, the
+creation and update of cases and variants, the readers, the postprocessing, the
+figures and the command line (the run is replaced by a fake executable). The
+module was also validated against Delft3D-WAVE 4.07 (its SWAN 41.51) with the
+nested curvilinear grids of a real coast (Zonation and bias article, 2026):
+the grid coordinates, bathymetry and nesting points are identical to those of
+Delft3D-WAVE, and the results at the points agree within ±0.4 %.

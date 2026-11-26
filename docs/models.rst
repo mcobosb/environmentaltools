@@ -79,8 +79,8 @@ Each step only does what is pending: a case whose state or variant changed (or
 every case, if the grids changed) is written again and run again; the rest are
 kept. Example: ``examples/models - E01 - swan_workflow.py``.
 
-Step by step, block by block (with how to compile SWAN, the minimal example and
-the common problems): :doc:`models/swan`.
+Step by step from scratch, from compiling SWAN to analysing the results (with
+the minimal example and the common problems): :doc:`models/swan`.
 
 .. toctree::
    :maxdepth: 1
