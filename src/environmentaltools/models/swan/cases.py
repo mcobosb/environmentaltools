@@ -212,7 +212,7 @@ def write_overview(cfg, manifest=None, file_name=None):
     """Excel file to review the cases before running.
 
     Sheets: ``cases`` (one row per case: state, variant, status of the last :func:`prepare`,
-    whether it has a result, and the sea state), ``variants`` (every value of the configuration
+    whether it has a result, updated by :func:`run`, and the sea state), ``variants`` (every value of the configuration
     that a variant can change, base and variants side by side, changes in orange) and ``grids``.
 
     Returns:
@@ -220,7 +220,8 @@ def write_overview(cfg, manifest=None, file_name=None):
     """
     from ..common.tables import flatten, write_tables
 
-    man = manifest if manifest is not None else pd.read_csv(cfg.cases_dir / "cases.csv")
+    man = manifest if manifest is not None else pd.read_csv(cfg.cases_dir / "cases.csv", keep_default_na=False,
+                                                            dtype={"case": str, "state": str, "variant": str})
     cases = man.copy()
     cases.insert(4, "result", ["done" if (cfg.results_dir / c / "done.json").exists() else "pending"
                                for c in cases["case"]])

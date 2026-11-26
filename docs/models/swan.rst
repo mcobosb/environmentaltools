@@ -616,7 +616,9 @@ In block 3 of ``swan.yaml``:
 - ``archive_dir``: where the maps with ``store: archive`` stay.
 
 :Check: ``[1/3] calm: OK (outer 0.02 min, inner 0.05 min)`` on the screen for
-   every case. A failed case: open ``PRINT_<grid>`` and ``Errfile_<grid>`` in
+   every case; the column ``result`` of ``cases_overview.xlsx`` (written again
+   by ``run``) says which cases are ``done`` and which are still ``pending``. A
+   failed case: open ``PRINT_<grid>`` and ``Errfile_<grid>`` in
    ``results/<case>`` first, then `Annex D. Common problems`_. The outputs are
    described in `Annex B. The outputs`_.
 

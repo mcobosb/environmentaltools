@@ -108,9 +108,13 @@ def test_run_with_fake_executable(project, tmp_path):
     cfg = swan.load_config(project.file, {"executable": str(exe), "outputs": {"point_quantities": ["XP", "YP", "HSIGN"]},
                                           "variants": {}})
     swan.prepare(cfg, verbose=False)
+    assert set(pd.read_excel(cfg.overview_file)["result"]) == {"pending"}
     log = swan.run(cfg, filter="1", verbose=False)
     assert log.ok.all() and (cfg.results_dir / "1" / "done.json").exists()
+    overview = pd.read_excel(cfg.overview_file, dtype={"case": str}).set_index("case")["result"]   # updated by run
+    assert overview["1"] == "done" and overview["2"] == "pending"
     assert swan.run(cfg, verbose=False).shape[0] == 1          # only case "2" was pending
+    assert set(pd.read_excel(cfg.overview_file)["result"]) == {"done"}
     s = swan.summary(cfg)
     assert len(s) == 4 and s.converged.all()
     pts = swan.read_points(cfg)

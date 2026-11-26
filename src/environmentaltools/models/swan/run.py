@@ -156,4 +156,18 @@ def run(cfg, filter=None, cases=None, threads=None, force=False, variants=None, 
     if len(df):
         f = res_root / "run_log.csv"
         df.to_csv(f, mode="a", header=not f.exists(), index=False)
+        _update_overview(cfg, verbose)
     return df
+
+
+def _update_overview(cfg, verbose=True):
+    """Write the overview again after running, so that its column ``result`` says which cases are finished."""
+    from .cases import write_overview
+
+    if not (cfg.cases_dir / "cases.csv").exists() or not cfg.overview_file.exists():
+        return
+    try:
+        write_overview(cfg)
+    except PermissionError:                             # open in Excel (Windows)
+        if verbose:
+            print(f"Note: {cfg.overview_file} is open; its column 'result' was not updated")
