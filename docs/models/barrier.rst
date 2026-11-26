@@ -440,8 +440,12 @@ angles (:data:`GEOMETRY_COLUMNS`); step 7 adds the parameters to them to write
    along the channel (no unexpected jumps) and four example sections: the
    table (banks at each level) over the DEM along the section line, which it
    must follow. In ``geometry_zoom.png``, four reaches of 3 km in detail (DEM,
-   axis and sections), first those with warnings: there you see whether the
-   sections cross each other in a bend or leave the channel. In ``geometry_report.xlsx`` (one row
+   axis and sections; first those with a warning, unless it is common to
+   more than 10 % of the sections): each section in grey, whole (to the top
+   of its table), and in blue its wet line at ``check_level``; there you see
+   whether the sections cross each other in a bend or leave the channel. The
+   blue lines are short where the banks are high: the table goes on to
+   ``top_level``. In ``geometry_report.xlsx`` (one row
    per section) and in the warnings on the screen:
 
    .. list-table::

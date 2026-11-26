@@ -703,9 +703,10 @@ def plot_geometry(cs, along, dem=None, examples=4, top_level=None, file_name=Non
 
 
 def plot_geometry_zoom(cs, along, dem=None, reaches_km=None, window_m=3000.0, top_level=None, file_name=None):
-    """Plan view of a few reaches of the channel in detail: the DEM, the axis and every section (wet line at the top
-    level), to see what the plan view of the whole channel cannot, e.g. sections that cross each other in a bend or
-    that leave the channel.
+    """Plan view of a few reaches of the channel in detail: the DEM, the axis and every section, to see what the plan
+    view of the whole channel cannot, e.g. sections that cross each other in a bend or that leave the channel. Each
+    section is drawn twice: in grey, whole (its banks at the top of its table); in blue, the wet line at ``top_level``
+    (the level of the report, e.g. a high tide).
 
     Args:
         cs (pd.DataFrame): Cross-section tables.
@@ -714,7 +715,7 @@ def plot_geometry_zoom(cs, along, dem=None, reaches_km=None, window_m=3000.0, to
         reaches_km (list[float] | None): Centre of each reach (km to the mouth); ``None``: four, evenly spread
             (:func:`prepare_geometry` gives first the sections with warnings).
         window_m (float): Side of each square panel (m).
-        top_level (float | None): Level of the wet lines; ``None``: the top of the tables.
+        top_level (float | None): Level of the blue wet lines; ``None``: the top of the tables.
         file_name (str | Path | None): Save the figure.
 
     Returns:
@@ -735,6 +736,9 @@ def plot_geometry_zoom(cs, along, dem=None, reaches_km=None, window_m=3000.0, to
     colours = _channel_colours(float(cs["z"].min()), float(top))
     offsets = [[_value_at(tables[x], top, "xl"), 0.0, _value_at(tables[x], top, "xr")] for x in xs]
     lx, ly = section_points(along, offsets)            # one row per section: left bank, axis, right bank
+    full = [[tables[x]["xl"].min(), 0.0, tables[x]["xr"].max()] for x in xs]
+    fx, fy = section_points(along, full)               # the whole section, to the top of its table
+    table_top = float((cs["z"] + cs["eta"]).max())
     ax_x, ax_y = along["xutm"].to_numpy(dtype=float), along["yutm"].to_numpy(dtype=float)
     im = None
     for ax, k in zip(axes.ravel(), reaches_km):
@@ -750,7 +754,8 @@ def plot_geometry_zoom(cs, along, dem=None, reaches_km=None, window_m=3000.0, to
                 img = src.read(1, window=win, boundless=True, masked=True)
             im = ax.imshow(img, extent=(box[0], box[2], box[1], box[3]), origin="upper", **colours)
         near = np.abs(km - k) <= window_m / 1000.0
-        ax.plot(lx[near].T, ly[near].T, color="#2a78d6", lw=0.7)
+        ax.plot(fx[near].T, fy[near].T, color="#5f5f5f", lw=0.5, alpha=0.7)
+        ax.plot(lx[near].T, ly[near].T, color="#2a78d6", lw=1.1)
         ax.plot(ax_x, ax_y, color="#1a1a1a", lw=1.0)
         ax.scatter(ax_x[near], ax_y[near], s=6, color="#1a1a1a", zorder=3)
         ax.set_xlim(box[0], box[2])
@@ -764,8 +769,8 @@ def plot_geometry_zoom(cs, along, dem=None, reaches_km=None, window_m=3000.0, to
         ax.set_visible(False)
     if im is not None:
         fig.colorbar(im, ax=axes.ravel().tolist(), label="DEM (m)", shrink=0.6, extend="both")
-    fig.suptitle(f"Sections in detail: axis (black, dots at the sections) and wet line at {top:g} m (blue)",
-                 x=0.01, ha="left", fontsize=10)
+    fig.suptitle(f"Sections in detail: axis (black, dots at the sections), wet line at {top:g} m (blue) and whole "
+                 f"section, to the top of its table at {table_top:g} m (grey)", x=0.01, ha="left", fontsize=10)
     if file_name is not None:
         fig.savefig(file_name, dpi=150)
     return fig
@@ -969,13 +974,14 @@ def prepare_geometry(project, force=False, verbose=True):
     return report
 
 
-def zoom_reaches(report, n=4, window_km=3.0):
+def zoom_reaches(report, n=4, window_km=3.0, common=0.1):
     """Centres (km to the mouth) of the reaches of :func:`plot_geometry_zoom`: first the sections with warnings
     (crossing the next one, then the water reaching the end of the profile), at least ``window_km`` apart; the rest
-    evenly spread."""
+    evenly spread. A warning of more than ``common`` of the sections (e.g. open ends in wide marshes) does not choose
+    reaches: they would all fall together."""
     km = report["km"].to_numpy(dtype=float)
     flagged = [report.loc[report[c].astype(bool), "km"].to_numpy(dtype=float) for c in ("crosses_next", "open_end")
-               if c in report]
+               if c in report and 0 < report[c].astype(bool).mean() <= common]
     picked = []
     for k in [*np.concatenate(flagged), *np.linspace(0.12, 0.88, n) * km.max()] if flagged else \
             np.linspace(0.12, 0.88, n) * km.max():
