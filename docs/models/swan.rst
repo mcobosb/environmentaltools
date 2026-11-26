@@ -92,8 +92,8 @@ The steps at a glance
      - —
    * - 6
      - `Step 6. Check the grids and choose the boundaries`_
-     - :func:`inspect_grids`; ``boundaries``
-     - the grids figure and the table of stretches
+     - ``inspect``; ``boundaries``
+     - ``grids.png``, ``grids_stretches.xlsx``, ``grids_boundaries.png``
    * - 7
      - `Step 7. Set the physics and the outputs`_
      - ``physics``, ``numerics``, ``outputs``
@@ -190,7 +190,7 @@ On Windows the folders with the Delft3D DLLs are added to the ``PATH`` of the
 run (not the ``guis`` ones, which give the error 0xC0000139).
 
 :Check: ``python -m environmentaltools.models.swan --help`` lists the steps
-   (``new``, ``prepare``, ``run``, ``postprocess``, ``all``).
+   (``new``, ``inspect``, ``prepare``, ``run``, ``postprocess``, ``all``).
 
 
 Step 3. Check the installation with the idealised beach
@@ -351,23 +351,27 @@ Step 6. Check the grids and choose the boundaries
 
 :You need: the section ``grids`` of step 5 (``boundaries`` can still be
    missing).
-:You get: the section ``boundaries`` of the outer grid, and a figure of the
+:You get: the section ``boundaries`` of the outer grid, and the figures of the
    grids to keep with the project.
 
-Draw the grids and list the stretches of water along their sides, from Python
-(:func:`inspect_grids`)::
+Draw the grids and list the stretches of water along their sides:
 
-    from environmentaltools.models import swan
+.. code-block:: bash
 
-    stretches = swan.inspect_grids("my_coast/swan.yaml", points="my_coast/inputs/points.csv",
-                                   file_name="my_coast/grids.png", table_file="my_coast/stretches.xlsx")
-    print(stretches[["grid", "side", "segment_ij", "depth_mean", "length_km"]])
+   python -m environmentaltools.models.swan inspect my_coast/swan.yaml
 
-The figure draws every grid (the depth of the first one, the outline of the
-others), each stretch of water along their sides coloured by its mean depth
-and labelled with its side and its ``segment_ij``, and the points. **The
-open-sea boundary is usually the longest, deepest stretch**; short or shallow
-ones are coast, harbours or river mouths.
+The step ``inspect`` (:func:`inspect_grids`) writes next to ``swan.yaml``:
+
+- ``grids.png``: every grid (the depth of the first one, the outline of the
+  others), each stretch of water along the sides of the grids that need
+  boundaries, coloured by its mean depth and labelled with its side and its
+  ``segment_ij``, and the points. Nested grids are only outlined: their parent
+  forces them;
+- ``grids_stretches.xlsx``: the same stretches in a table (also on the
+  screen), with their nodes, depths and length.
+
+**The open-sea boundary is usually the longest, deepest stretch**; short or
+shallow ones are coast, harbours or river mouths.
 
 Write it in the outer grid (a grid that is not nested needs ``boundaries``,
 the stretches where the sea state of each case enters):
@@ -382,7 +386,10 @@ the stretches where the sea state of each case enters):
          - segment_ij: [81, 0, 81, 192]     # copied from the table of stretches
 
 - ``side: S``: a whole side of the grid (``N``, ``NW``, ``W``, ``SW``, ``S``,
-  ``SE``, ``E``, ``NE``, in the sense of SWAN's ``BOUN SIDE``);
+  ``SE``, ``E``, ``NE``): SWAN's ``BOUN SIDE``, the side whose outward normal
+  is closest to that direction. For regular grids only: SWAN warns against it
+  in curvilinear grids (``keyword SIDE should not be used for curvilinear
+  grid``), use ``segment_ij`` there;
 - ``segment_ij: [i1, j1, i2, j2]``: from one node to another;
 - ``segment_xy: [[x1, y1], [x2, y2], …]``: through points;
 - with ``variable:``, the sea state changes along the stretch:
@@ -397,12 +404,12 @@ spreads into the grid. Force every open-sea side, or make the outer grid wide
 enough for the shadow to stay away from the nested grids and the points (the
 idealised beach does the latter).
 
-:Check: :func:`plot_grids` draws the grids with the forced stretches and the
-   points (``swan.plot_grids(swan.load_config("my_coast/swan.yaml")).figure.savefig("boundaries.png")``):
-   the forced stretches are the open sea, every point is inside the grid where
-   you want it, and the lateral shadows stay away from the points. No
-   ``Warning: grid '…': … nodes are outside the bathymetry points`` on the
-   screen (step 4).
+:Check: run ``inspect`` again: with the boundaries written it also draws
+   ``grids_boundaries.png`` (:func:`plot_grids`: the grids, the forced
+   boundaries in red and the points). The forced stretches are the open sea,
+   every point is inside the grid where you want it, and the lateral shadows
+   stay away from the points. No ``Warning: grid '…': … nodes are outside the
+   bathymetry points`` on the screen (step 4).
 
 
 Step 7. Set the physics and the outputs
@@ -931,7 +938,7 @@ Every step is a function; the project file is the same::
 
     swan.new_project("my_coast")                       # step 5
     cfg = swan.load_config("my_coast/swan.yaml")       # optional overrides: load_config(file, {"threads": 2})
-    swan.inspect_grids(cfg, file_name="grids.png")     # step 6
+    swan.inspect_grids(cfg, file_name="grids.png")     # step 6 (inspect); swan.plot_grids(cfg) with boundaries
     swan.prepare(cfg)                                  # step 9 (prepare)
     swan.run(cfg)                                      # step 10 (run); run(cfg, variants=["komen1"]) for some
     swan.postprocess(cfg)                              # step 11 (postprocess)

@@ -267,8 +267,42 @@ def test_boundary_stretches_and_inspect_grids(project, tmp_path):
     f.write_text(yaml.safe_dump(raw))
     table = swan.inspect_grids(f, points=tmp_path / "points.csv", file_name=tmp_path / "grids.png",
                                table_file=tmp_path / "stretches.xlsx")
-    assert set(table.grid) == {"outer", "inner"} and (tmp_path / "grids.png").exists()
+    assert set(table.grid) == {"outer"} and (tmp_path / "grids.png").exists()      # inner is nested: no boundaries
     assert (tmp_path / "stretches.xlsx").exists()
+
+
+def test_compass_side():
+    """The side SWAN forces with BOUN SIDE: the one whose outward normal is closest to the direction (swanpre2)."""
+    g = Grid.regular_grid(0, 0, 0, 100, 100, 5, 3, "g")
+    assert [g.compass_side(s) for s in ("N", "E", "S", "W")] == ["j = 2", "i = 4", "j = 0", "i = 0"]
+    g = Grid.regular_grid(0, 0, 90, 100, 100, 5, 3, "g")                 # x axis to the North
+    assert [g.compass_side(s) for s in ("N", "E", "S", "W")] == ["i = 4", "j = 0", "i = 0", "j = 2"]
+    g = Grid.regular_grid(0, 0, 0, 100, 100, 5, 3, "g")
+    assert g.compass_side("N", nor=0) == "i = 4"                          # SET NOR=0: North is the x axis
+
+
+def test_command_inspect(project, tmp_path, capsys):
+    """inspect: the grids and their stretches next to the project file; with boundaries, also the forced ones."""
+    from environmentaltools.models.swan.__main__ import main
+
+    import yaml
+
+    main(["inspect", str(project.file)])
+    out = capsys.readouterr().out
+    assert "segment_ij" in out and "Boundaries: " in out and "nested in 'outer'" in out
+    for name in ("grids.png", "grids_stretches.xlsx", "grids_boundaries.png"):
+        assert (tmp_path / name).exists()
+    ax = swan.plot_grids(project)
+    assert "forced boundary" in ax.get_legend_handles_labels()[1]       # side S and segment_ij drawn
+
+    raw = yaml.safe_load(project.file.read_text())
+    raw["grids"]["outer"].pop("boundaries")
+    project.file.write_text(yaml.safe_dump(raw))
+    for name in ("grids.png", "grids_boundaries.png"):
+        (tmp_path / name).unlink()
+    main(["inspect", str(project.file)])                                   # no boundaries yet: only the grids
+    assert "Boundaries: not drawn" in capsys.readouterr().out
+    assert (tmp_path / "grids.png").exists() and not (tmp_path / "grids_boundaries.png").exists()
 
 
 def test_active_variants(project, tmp_path):

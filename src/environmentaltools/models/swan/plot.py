@@ -22,21 +22,27 @@ QUANTITY_LABELS = {
 def plot_grids(cfg, ax=None, every=10, depth=True):
     """Grids (outline and every ``every``-th grid line), forced boundaries and output points.
 
+    Every kind of boundary is drawn: ``side`` (the side SWAN forces, :meth:`Grid.compass_side`), ``segment_ij`` and
+    ``segment_xy``.
+
     Args:
         cfg (SwanConfig): Configuration.
         every (int): Draw one grid line every ``every`` nodes.
         depth (bool): Shade the depth of the first (outer) grid.
     """
-    if ax is None:
-        _, ax = plt.subplots(figsize=(8, 7))
     grids = cfg.grids()
+    if ax is None:
+        first = grids[cfg.grid_names[0]]
+        w, h = np.nanmax(first.x) - np.nanmin(first.x), np.nanmax(first.y) - np.nanmin(first.y)
+        _, ax = plt.subplots(figsize=(11, min(14, max(4, 11 * h / w + 2.5))))
     colors = plt.rcParams["axes.prop_cycle"].by_key()["color"]
     for k, name in enumerate(cfg.grid_names):
         g, c = grids[name], colors[k % len(colors)]
         if depth and k == 0 and g.depth is not None:
             pc = ax.pcolormesh(g.x, g.y, np.where(g.depth > cfg["set"]["depmin"], g.depth, np.nan),
                                cmap="Blues", shading="auto")
-            plt.colorbar(pc, ax=ax, label="depth (m)")
+            plt.colorbar(pc, ax=ax, label=f"depth of '{name}' (m)", orientation="horizontal", fraction=0.04,
+                         pad=0.1)
         for jj in range(0, g.shape[0], every):
             ax.plot(g.x[jj], g.y[jj], color=c, lw=0.3, alpha=0.6)
         for ii in range(0, g.shape[1], every):
@@ -44,9 +50,18 @@ def plot_grids(cfg, ax=None, every=10, depth=True):
         j, i = g.perimeter()
         ax.plot(np.r_[g.x[j, i], g.x[0, 0]], np.r_[g.y[j, i], g.y[0, 0]], color=c, lw=1.2, label=name)
         for b, spec in enumerate(cfg["grids"][name].get("boundaries") or []):
-            if "segment_ij" in spec:
+            if "side" in spec:
+                jj, ii = g.sides()[g.compass_side(str(spec["side"]), cfg["set"]["nor"])]
+                bx, by = g.x[jj, ii], g.y[jj, ii]
+            elif "segment_ij" in spec:
                 d = boundary_distances(cfg, name, b)
-                ax.plot(d.x, d.y, color="r", lw=3, alpha=0.7)
+                bx, by = d.x, d.y
+            elif "segment_xy" in spec:
+                bx, by = np.asarray(spec["segment_xy"], dtype=float).T
+            else:
+                continue
+            ax.plot(bx, by, color="r", lw=3, alpha=0.8, solid_capstyle="butt",
+                    label="forced boundary" if not ax.get_legend_handles_labels()[1].count("forced boundary") else None)
     pts = cfg["outputs"].get("points")
     if pts is not None:
         p = pd.read_csv(cfg.path(pts)) if isinstance(pts, str) else pd.DataFrame(pts)
@@ -54,7 +69,10 @@ def plot_grids(cfg, ax=None, every=10, depth=True):
         for r in p.itertuples():
             ax.annotate(getattr(r, "name", ""), (r.x, r.y), fontsize=7, xytext=(3, 3), textcoords="offset points")
     ax.set_aspect("equal")
+    _km_axes(ax)
     ax.legend(fontsize=8)
+    ax.set_title("Grids, forced boundaries and output points", fontsize=10)
+    ax.figure.tight_layout()
     return ax
 
 
@@ -221,6 +239,19 @@ def plot_case_maps(cfg, case, folder=None, quantity=None, file_name=None, dpi=No
     return fig
 
 
+def _nested_in(grids):
+    """``{grid: parent}`` of the nested grids of a project file or configuration (``{}`` for plain grids)."""
+    if hasattr(grids, "grids") and hasattr(grids, "grid_names"):          # SwanConfig
+        spec = grids["grids"]
+    elif isinstance(grids, (str, Path)) and Path(grids).suffix.lower() in (".yaml", ".yml"):
+        import yaml
+
+        spec = (yaml.safe_load(Path(grids).read_text(encoding="utf-8")) or {}).get("grids") or {}
+    else:
+        return {}
+    return {n: g["nested_in"] for n, g in spec.items() if isinstance(g, dict) and g.get("nested_in")}
+
+
 def _as_grids(grids):
     """``{name: Grid | (grd, dep) | {"grd", "dep"}}``, a list of those or a :class:`SwanConfig` → ``{name: Grid}``."""
     from ..common.grids import Grid
@@ -277,6 +308,7 @@ def inspect_grids(grids, points=None, depmin=0.05, file_name=None, table_file=No
     from matplotlib.colors import Normalize
 
     gs = _as_grids(grids)
+    nested = _nested_in(grids)
     if verbose:
         where = f" from {grids}" if isinstance(grids, (str, Path)) else ""
         print(f"{len(gs)} grid(s){where}:")
@@ -284,11 +316,12 @@ def inspect_grids(grids, points=None, depmin=0.05, file_name=None, table_file=No
             src = g.source or {}
             files = " + ".join(Path(f).name for f in (src.get("grd"), src.get("dep")) if f) or g.kind
             folder = f"  ({Path(src['grd']).parent})" if src.get("grd") else ""
-            print(f"  {name}: {files}, {g.shape[1]} × {g.shape[0]} nodes (i × j){folder}")
+            note = f"; nested in '{nested[name]}', which forces it: no boundaries" if name in nested else ""
+            print(f"  {name}: {files}, {g.shape[1]} × {g.shape[0]} nodes (i × j){folder}{note}")
     for g in gs.values():
         if g.bathymetry_warning():
             print(g.bathymetry_warning())
-    table = pd.concat([g.boundary_stretches(depmin) for g in gs.values()], ignore_index=True)
+    table = pd.concat([g.boundary_stretches(depmin) for n, g in gs.items() if n not in nested], ignore_index=True)
     first = next(iter(gs.values()))
     w, h = np.nanmax(first.x) - np.nanmin(first.x), np.nanmax(first.y) - np.nanmin(first.y)
     fig, ax = plt.subplots(figsize=(11, min(14, max(6, 11 * h / w + 3))))

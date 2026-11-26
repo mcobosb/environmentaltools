@@ -2,6 +2,9 @@
 
 Steps (block 1 of the project file, the model, is written into every case by prepare):
     new           create a project: <folder>/swan.yaml (four blocks, an idealised beach that runs) and inputs/
+    inspect       1. the grids, before writing the boundaries: grids.png and grids_stretches.xlsx (the stretches of
+                  water along their sides, to choose the open-sea boundary); once they are written, also
+                  grids_boundaries.png (the forced stretches and the points)
     prepare       2. the cases: create or update them (sea states × variants) and the overview to review them
     run           3. the runs: SWAN in the cases without result (only the active variants; --variant NAME,
                   --case NAME, --filter TEXT for some; --again to repeat)
@@ -12,14 +15,15 @@ Steps (block 1 of the project file, the model, is written into every case by pre
 
 import argparse
 import sys
+from pathlib import Path
 
-from . import load_config, new_project, postprocess, prepare, run
+from . import inspect_grids, load_config, new_project, plot_grids, postprocess, prepare, run
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="python -m environmentaltools.models.swan", description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("step", choices=["new", "prepare", "run", "postprocess", "all"])
+    parser.add_argument("step", choices=["new", "inspect", "prepare", "run", "postprocess", "all"])
     parser.add_argument("project", help="project file (swan.yaml); for 'new', the folder of the new project")
     parser.add_argument("--case", action="append", help="only this case (can be repeated)")
     parser.add_argument("--variant", action="append", help="only the cases of this variant (can be repeated)")
@@ -38,6 +42,9 @@ def main(argv=None):
     import matplotlib
 
     matplotlib.use("Agg")
+    if args.step == "inspect":
+        inspect(Path(args.project))
+        return
     cfg = load_config(args.project)
     if args.step in ("prepare", "all"):
         prepare(cfg)
@@ -51,6 +58,29 @@ def main(argv=None):
             sys.exit("Some case failed: see screen_*.log and PRINT_* of the case")
     if args.step in ("postprocess", "all"):
         postprocess(cfg, force=args.again)
+
+
+def inspect(project):
+    """Step 6 of the guide: the grids and the stretches of water along their sides, next to the project file; with
+    the boundaries written, also the forced stretches."""
+    import yaml
+
+    raw = yaml.safe_load(project.read_text(encoding="utf-8")) or {}
+    pts = (raw.get("outputs") or {}).get("points")
+    points = project.parent / pts if isinstance(pts, str) and (project.parent / pts).exists() else None
+    figure, table_file = project.parent / "grids.png", project.parent / "grids_stretches.xlsx"
+    table = inspect_grids(project, points=points, file_name=figure, table_file=table_file)
+    print(table[["grid", "side", "segment_ij", "depth_mean", "length_km"]].to_string(index=False))
+    print(f"Grids: {figure}\nStretches: {table_file}\nThe open-sea boundary is usually the longest, deepest "
+          "stretch: copy its segment_ij to the boundaries of the outer grid")
+    try:
+        cfg = load_config(project)
+    except ValueError as exc:                           # usually: no boundaries yet
+        print(f"Boundaries: not drawn ({exc})")
+        return
+    f = project.parent / "grids_boundaries.png"
+    plot_grids(cfg).figure.savefig(f, dpi=150)
+    print(f"Boundaries: {f} (forced stretches and points)")
 
 
 if __name__ == "__main__":

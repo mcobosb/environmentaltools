@@ -2,6 +2,9 @@
 # SWAN PROJECT (environmentaltools.models.swan): everything the workflow needs is in this file, in four blocks.
 # Relative paths are relative to this file. Each step only does what is pending, so any of them can be run again:
 #
+#   python -m environmentaltools.models.swan inspect swan.yaml       1. THE MODEL: grids.png and grids_stretches.xlsx
+#                                                                        to choose the boundaries; once written, also
+#                                                                        grids_boundaries.png
 #   python -m environmentaltools.models.swan prepare swan.yaml       2. THE CASES: one folder per case (sea states ×
 #                                                                        variants); review cases/cases_overview.xlsx
 #   python -m environmentaltools.models.swan run swan.yaml           3. THE RUNS: SWAN in the cases without result
@@ -13,11 +16,10 @@
 #   python -m environmentaltools.models.swan new <folder>            swan.yaml + inputs/ (bathymetry, states, points)
 # and run 'all'. Then replace block 1 with your coast and the tables of inputs/ with your sea states and points.
 #
-# Block 1 (the model: grids, physics, outputs) has no step of its own: prepare writes it into every case. Before
-# writing the boundaries, swan.inspect_grids("swan.yaml", points=..., file_name=..., table_file=...) draws the grids
-# and lists the stretches of water along their sides (side, segment_ij, depths): the open-sea boundary is usually the
-# longest, deepest stretch. From Python: cfg = swan.load_config("swan.yaml"), then swan.prepare(cfg), swan.run(cfg),
-# swan.postprocess(cfg).
+# Block 1 (the model: grids, physics, outputs) is written into every case by prepare. Before writing the boundaries,
+# 'inspect' draws the grids and lists the stretches of water along their sides (side, segment_ij, depths): the
+# open-sea boundary is usually the longest, deepest stretch. From Python: cfg = swan.load_config("swan.yaml"), then
+# swan.inspect_grids(cfg), swan.prepare(cfg), swan.run(cfg), swan.postprocess(cfg).
 # =====================================================================================================================
 
 

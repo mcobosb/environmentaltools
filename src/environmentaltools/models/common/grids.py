@@ -235,6 +235,32 @@ class Grid:
                 "j = 0": (np.zeros(nx, int), np.arange(nx)),
                 f"j = {ny - 1}": (np.full(nx, ny - 1), np.arange(nx))}
 
+    def compass_side(self, side, nor=90.0):
+        """Side of the grid that SWAN's ``BOUN SIDE <side>`` forces: the one whose outward normal is closest to that
+        compass direction.
+
+        Args:
+            side (str): ``N``, ``NW``, ``W``, ``SW``, ``S``, ``SE``, ``E`` or ``NE``.
+            nor (float): Direction of North from the x axis (degrees counter-clockwise; SWAN's ``SET NOR``).
+
+        Returns:
+            str: Key of :meth:`sides` (``"i = 0"``, ``"j = 0"``…).
+        """
+        bearing = {"N": 0, "NE": 45, "E": 90, "SE": 135, "S": 180, "SW": 225, "W": 270, "NW": 315}[side.upper()]
+        a = np.deg2rad(nor - bearing)
+        d = np.array([np.cos(a), np.sin(a)])
+        centre = np.array([np.nanmean(self.x), np.nanmean(self.y)])
+        best, score = None, -np.inf
+        for key, (j, i) in self.sides().items():
+            x, y = self.x[j, i], self.y[j, i]
+            t = np.array([x[-1] - x[0], y[-1] - y[0]])
+            n = np.array([t[1], -t[0]]) / (np.hypot(*t) or 1)
+            if n @ (np.array([np.nanmean(x), np.nanmean(y)]) - centre) < 0:     # outwards
+                n = -n
+            if n @ d > score:
+                best, score = key, n @ d
+        return best
+
     def boundary_stretches(self, depmin=0.05):
         """Stretches of water along the sides of the grid: candidates for the open-sea boundary.
 
