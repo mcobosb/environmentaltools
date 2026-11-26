@@ -222,6 +222,17 @@ def test_postprocess_and_command_line(project, tmp_path):
     assert len(pd.read_excel(cfg.postprocess_dir / "convergence.xlsx")) == 4
     assert set(swan.postprocess(cfg, verbose=False)["status"]) == {"up to date"}
 
+    import time
+
+    time.sleep(0.05)
+    raw = yaml.safe_load(f.read_text())
+    f.write_text(yaml.safe_dump({**raw, "timeout_hours": 5}))             # block 3: nothing to postprocess again
+    assert set(swan.postprocess(swan.load_config(f), verbose=False)["status"]) == {"up to date"}
+    raw["outputs"]["figures"] = {"quantity": "hs"}
+    f.write_text(yaml.safe_dump(raw))                                     # outputs: the tables again
+    status = swan.postprocess(swan.load_config(f), verbose=False).set_index("output")["status"]
+    assert status["points.xlsx"].startswith("written") and status["convergence.xlsx"].startswith("written")
+
 
 def test_executable_resolution(project, tmp_path, monkeypatch):
     exe = _fake_swan(tmp_path)

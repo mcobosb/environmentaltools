@@ -10,16 +10,30 @@ folder). Each call only does what is pending:
 - ``maps/<case>.png``: the saved maps of the cases listed in ``postprocess: maps: cases`` (a
   state without variant, e.g. ``storm``, stands for that state in every active variant).
 
-The two tables are written again when there are new results or the project file changed; a map
-figure when its case was run again.
+The two tables are written again when there are new results, when the list of finished cases or the ``outputs``
+section changed; a map figure when its case was run again or the ``outputs`` or ``postprocess`` sections changed.
+Other changes of the project file (a new sea state, a variant, the runs) leave them as they are. The settings they
+were made with are kept in ``postprocess_dir/_settings_tables.json`` and ``_settings_maps.json``.
 """
 
+import json
 from pathlib import Path
 
 import pandas as pd
 
 from ..common.tables import is_up_to_date, write_tables
 from .read import _cases, read_points, summary
+
+
+def _settings_file(cfg, name, settings):
+    """``postprocess_dir/_settings_<name>.json`` with ``settings``, written only when they change: its date tells
+    when they last changed."""
+    f = cfg.postprocess_dir / f"_settings_{name}.json"
+    text = json.dumps(settings, sort_keys=True, indent=1, default=str)
+    if not f.exists() or f.read_text(encoding="utf-8") != text:
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(text, encoding="utf-8")
+    return f
 
 
 def map_cases(cfg, names=None):
@@ -52,13 +66,16 @@ def postprocess(cfg, force=False, verbose=True):
     """
     out = cfg.postprocess_dir
     out.mkdir(parents=True, exist_ok=True)
-    done = [cfg.results_dir / c / "done.json" for c in _cases(cfg)]
-    sources = [cfg.file, cfg.variants_file, *done]
+    finished = _cases(cfg)
+    done = [cfg.results_dir / c / "done.json" for c in finished]
     rows = []
     if not done:
         if verbose:
             print("No finished cases yet")
         return pd.DataFrame(columns=["output", "status"])
+    sources = [_settings_file(cfg, "tables", {"outputs": cfg["outputs"], "cases": finished}),
+               cfg.cases_dir / "_common" / "points.csv", *done]
+    maps_settings = _settings_file(cfg, "maps", {"outputs": cfg["outputs"], "postprocess": cfg["postprocess"]})
 
     f = out / "points.xlsx"
     if (cfg["outputs"].get("points") is not None) and (force or not is_up_to_date(f, sources)):
@@ -89,13 +106,13 @@ def postprocess(cfg, force=False, verbose=True):
         rows.append({"output": f.name, "status": "up to date"})
 
     maps = (cfg["postprocess"].get("maps") or {})
-    finished = set(_cases(cfg))
+    finished = set(finished)
     for case in map_cases(cfg):
         f = out / "maps" / f"{case}.png"
         if case not in finished:
             rows.append({"output": f"maps/{case}.png", "status": "no result"})
             continue
-        if not force and is_up_to_date(f, [cfg.results_dir / case / "done.json", cfg.file]):
+        if not force and is_up_to_date(f, [cfg.results_dir / case / "done.json", maps_settings]):
             rows.append({"output": f"maps/{case}.png", "status": "up to date"})
             continue
         try:

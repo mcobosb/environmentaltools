@@ -643,8 +643,11 @@ Choose the maps to draw in block 4 of ``swan.yaml``:
 
    python -m environmentaltools.models.swan postprocess my_coast/swan.yaml
 
-The step ``postprocess`` (:func:`postprocess`) writes, when there are new
-results or ``swan.yaml`` changed (``--again``: anyway):
+The step ``postprocess`` (:func:`postprocess`) only does what is pending: the
+tables when there are new results or the ``outputs`` changed, a map when its
+case was run again or the ``outputs`` or block 4 changed (``--again``: all of
+them anyway). Other changes of ``swan.yaml`` leave them as they are. It
+writes:
 
 - ``points.xlsx``: every finished case × grid × point, with the output
   quantities and the sea state of the case (:func:`read_points`);
@@ -711,8 +714,8 @@ same steps again (or ``all``, which runs the three in a row):
      - the new cases only
    * - ``active_variants``
      - the cases of the variant switched on; the others are kept
-   * - block 4, or anything else of ``swan.yaml``
-     - the tables and map figures of ``postprocess``, without running
+   * - block 4 (the maps)
+     - the map figures, without running
 
 ``prepare`` prints how many cases it created, updated and kept (and why every
 case is written again, when the grids or points changed). ``run --again`` and
