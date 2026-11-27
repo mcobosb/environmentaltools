@@ -117,7 +117,41 @@ The steps at a glance
 
 Every command of the steps is ``python -m environmentaltools.models.barrier
 <step> barrier.yaml``; the same steps are functions for Python (see
-`Annex F. The workflow from Python`_).
+`Annex F. The workflow from Python`_). Run it from any folder: the paths of
+``barrier.yaml`` are relative to the file itself. The options:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 25 45
+
+   * - Command
+     - Options
+     - What they do
+   * - ``new <folder>``
+     - —
+     - Creates ``<folder>/barrier.yaml``, ``cases.xlsx`` and ``inputs/``.
+   * - ``base barrier.yaml``
+     - ``--again``
+     - Writes the whole base case again, changed or not.
+   * - ``prepare barrier.yaml``
+     - —
+     - Creates or updates the folder of every case (``--case`` and
+       ``--again`` are accepted and ignored).
+   * - ``run barrier.yaml``
+     - ``--case NAME``, ``--again``
+     - ``--case``: only that case (repeat it for several:
+       ``--case 001_a --case 002_b``). ``--again``: run also the cases that
+       already have a result.
+   * - ``postprocess barrier.yaml``
+     - ``--case NAME``, ``--again``
+     - ``--case``: only that case (repeatable). ``--again``: process again
+       the cases already up to date.
+   * - ``all barrier.yaml``
+     - ``--case NAME``, ``--again``
+     - The four steps in a row; ``--case`` and ``--again`` apply to ``run``
+       and ``postprocess``.
+
+``python -m environmentaltools.models.barrier --help`` prints the same.
 
 
 Step 1. Compile BARRIER
