@@ -64,6 +64,40 @@ DEFAULTS = {
 
 #: Keys of a case in the project file.
 CASE_KEYS = {"config", "along_channel", "files", "executable"}
+#: Columns of the cases table with the names of barrier.yaml: {column: (what it changes, legend text)}. A parameter
+#: column (nmann, Sf, kh, beta) is a number (the same in every section), a csv file of km and value next to the table,
+#: or a list [[km, value], ...] (linear in between); <parameter>_scale multiplies the profile of the base case.
+CASE_COLUMNS = {
+    # simulation
+    "end": (("config", "run", "end_date"),
+            "End of the run (date, e.g. 2008-06-01); the boundary series of the base case must cover it"),
+    "courant_number": (("config", "hydrodynamics", "courant_number"), "Courant number"),
+    "timestep": (("config", "run", "timestep"), "Output interval (s)"),
+    "salinity": (("config", "transport", "salinity", "boundary_conditions", "downstream", "value"),
+                 "Sea salinity at the mouth (psu), constant: replaces the value or the series of the base case"),
+    "river_salinity": (("config", "transport", "salinity", "boundary_conditions", "upstream", "value"),
+                       "Salinity of the river water at the upstream boundary (psu), constant"),
+    # parameters
+    **{p: (("along_channel", p), f"{name}: a number (every section), a csv of km and value next to this table, or "
+                                 "[[km, value], ...] (linear in between, constant beyond)")
+       for p, name in (("nmann", "Manning n"), ("Sf", "Storage factor Sf"), ("kh", "Dispersion Kh (m2/s)"),
+                       ("beta", "Momentum coefficient β"))},
+    **{f"{p}_scale": (("along_channel", p, "scale"), f"{name} of the base case × this number")
+       for p, name in (("nmann", "Manning n"), ("Sf", "Sf"), ("kh", "Kh"), ("beta", "β"))},
+    # calibrated options of BARRIER (section parameters: config)
+    **{k: (("config", "transport", "salinity", k), text) for k, text in (
+        ("kh_discharge_exponent", "Kh dependent on the discharge: exponent m of Kh(x)·(Qm/Qref)^m"),
+        ("kh_reference_discharge", "Kh dependent on the discharge: Qref (m3/s)"),
+        ("kh_discharge_window_hours", "Kh dependent on the discharge: window of the mean discharge Qm (h)"),
+        ("kh_discharge_max", "Kh dependent on the discharge: upper bound of Qm (m3/s)"))},
+    "inflow_mixing_alpha": (("config", "transport", "salinity", "boundary_conditions", "downstream",
+                             "inflow_mixing_alpha"),
+                            "Share of the sea salinity in the water entering at the mouth on the flood (0–1)"),
+    "executable": (("executable",), "BARRIER build: a name of 'executables' in barrier.yaml (or a path); empty: the "
+                                    "project executable"),
+}
+
+
 def read_cases_table(file_name, sheet_name=None):
     """Read the cases table (xlsx or csv): one row per case, one column per change of the base case.
 
@@ -71,6 +105,12 @@ def read_cases_table(file_name, sheet_name=None):
 
     - ``case``: name of the case (also its folder name).
     - ``description`` (or ``notes``, ``comment``) and columns starting with ``_``: free text, ignored.
+    - The names of ``barrier.yaml`` (:data:`CASE_COLUMNS`): ``end``, ``courant_number``, ``timestep``, ``salinity``,
+      ``river_salinity``; the parameters ``nmann``, ``Sf``, ``kh``, ``beta`` (a number, a csv of km and value next to
+      the table, or ``[[km, value], ...]``) and ``<parameter>_scale``; the calibrated options ``kh_discharge_*`` and
+      ``inflow_mixing_alpha``; ``executable``.
+
+    Advanced, any other change:
     - ``along_channel.<column>.<option>``: section parameters (``nmann``, ``kh``, ``Sf``, ``beta``) with the
       options of :func:`~environmentaltools.models.barrier.set_section_parameter`, e.g.
       ``along_channel.nmann.scale`` = 1.1, ``along_channel.kh.points`` = ``[[0, 10], [50000, 300]]``;
@@ -98,6 +138,26 @@ def read_cases_table(file_name, sheet_name=None):
     from ..common.tables import read_changes_table, set_nested
 
     def column(col, value, case, f):
+        if col in CASE_COLUMNS:
+            keys = list(CASE_COLUMNS[col][0])
+            if keys[0] == "along_channel" and len(keys) == 2:            # a parameter: number, csv or points
+                if isinstance(value, str):
+                    pts = pd.read_csv(f.parent / value, float_precision="round_trip")
+                    value = pts.iloc[:, :2].to_numpy(dtype=float).tolist()
+                if isinstance(value, list):
+                    set_nested(case, keys + ["points"], value)
+                    set_nested(case, keys + ["coordinate"], "km")
+                else:
+                    set_nested(case, keys + ["value"], value)
+                return True
+            if col == "end":
+                value = pd.Timestamp(value).strftime("%Y-%m-%dT%H:%M:%S")
+            if col == "executable":
+                value = str(value)
+            if col in ("salinity", "river_salinity"):                    # constant: no series file
+                set_nested(case, keys[:-1] + ["file"], "")
+            set_nested(case, keys, value)
+            return True
         if col.startswith("files."):
             set_nested(case, ["files", col[len("files."):]], str(value))
             return True
@@ -109,7 +169,7 @@ def read_cases_table(file_name, sheet_name=None):
             if len(keys) != 3:
                 raise ValueError(f"{f.name}: column '{col}' must be along_channel.<column>.<option>")
             if keys[2] == "file":
-                pts = pd.read_csv(f.parent / str(value))
+                pts = pd.read_csv(f.parent / str(value), float_precision="round_trip")
                 keys, value = keys[:2] + ["points"], pts.iloc[:, :2].to_numpy(dtype=float).tolist()
             set_nested(case, keys, value)
             return True
@@ -365,7 +425,7 @@ def new_project(folder, overwrite=False, verbose=True):
     """Create a BARRIER project: ``folder/barrier.yaml`` (:data:`TEMPLATE`), ``folder/cases.xlsx`` and ``folder/inputs``.
 
     The project file has the four blocks of the workflow (the model, the cases, the runs, the analysis) with every
-    option commented. The cases table has two example cases: ``reference`` (the base case, which the others are
+    option commented. The cases table has two example cases: ``base_case`` (the base case, which the others are
     compared with) and ``manning_x1.1``. As it comes the project models an idealised channel and runs with one
     ``all``; then block 1 is replaced with the real channel, with its files in the empty folder ``inputs``.
 

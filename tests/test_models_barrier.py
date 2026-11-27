@@ -431,7 +431,7 @@ def test_cases_table_template_created(base_case, tmp_path):
     manifest = barrier.prepare(barrier.load_project(f), verbose=False)
     assert manifest.empty and (tmp_path / "cases.xlsx").exists()
     project = barrier.load_project(f)                       # the template has two example cases
-    assert project.case_names == ["reference", "manning_x1.1"]
+    assert project.case_names == ["base_case", "manning_x1.1"]
     assert project["variants"]["manning_x1.1"] == {"along_channel": {"nmann": {"scale": 1.1}}}
     with pytest.raises(ValueError):
         pd.DataFrame({"case": ["a", "a"]}).to_excel(tmp_path / "dup.xlsx", index=False)
@@ -1025,8 +1025,8 @@ def test_new_project_runs_as_it_comes(tmp_path, monkeypatch, capsys):
         barrier.new_project(folder)
 
     project = barrier.load_project(f)
-    assert project.case_names == ["reference", "manning_x1.1"]
-    assert project["postprocess"]["reference"] == {"case": "reference"}
+    assert project.case_names == ["base_case", "manning_x1.1"]
+    assert project["postprocess"]["reference"] == {"case": "base_case"}
 
     monkeypatch.setenv("BARRIER_EXE", str(fake_barrier(tmp_path)))
     main(["all", str(f)])
@@ -1034,4 +1034,29 @@ def test_new_project_runs_as_it_comes(tmp_path, monkeypatch, capsys):
     for case in project.case_names:
         assert (folder / "results" / case / "done.json").exists()
         assert (folder / "postprocess" / case / "timeseries.xlsx").exists()
-    assert (folder / "postprocess" / "manning_x1.1" / "vs_reference.xlsx").exists()
+    assert (folder / "postprocess" / "manning_x1.1" / "vs_base_case.xlsx").exists()
+
+
+def test_cases_table_named_columns(tmp_path):
+    """Columns with the names of barrier.yaml: the same changes as the advanced dotted columns."""
+    pd.DataFrame({"km": [0.0, 50.0], "kh": [70.0, 250.0]}).to_csv(tmp_path / "kh_km.csv", index=False)
+    pd.DataFrame({
+        "case": ["base_case", "named", "advanced"],
+        "end": [None, "2008-06-01", None],
+        "run.end_date": [None, None, "2008-06-01T00:00:00"],
+        "nmann": [None, 0.02, None], "along_channel.nmann.value": [None, None, 0.02],
+        "kh": [None, "kh_km.csv", None], "along_channel.kh.points": [None, None, "[[0, 70], [50, 250]]"],
+        "along_channel.kh.coordinate": [None, None, "km"],
+        "Sf_scale": [None, 1.2, None], "along_channel.Sf.scale": [None, None, 1.2],
+        "river_salinity": [None, 0.6, None],
+        "transport.salinity.boundary_conditions.upstream.value": [None, None, 0.6],
+        "kh_discharge_exponent": [None, 0.8, None], "transport.salinity.kh_discharge_exponent": [None, None, 0.8],
+        "executable": [None, "khq", "khq"],
+    }).to_excel(tmp_path / "cases.xlsx", sheet_name="cases", index=False)
+    cases = barrier.read_cases_table(tmp_path / "cases.xlsx")
+    assert cases["base_case"] == {}
+    upstream = cases["named"]["config"]["transport"]["salinity"]["boundary_conditions"]["upstream"]
+    assert upstream.pop("file") == ""                          # a constant replaces a series of the base case
+    assert cases["named"] == cases["advanced"]
+    assert cases["named"]["config"]["run"]["end_date"] == "2008-06-01T00:00:00"
+    assert cases["named"]["along_channel"]["kh"] == {"points": [[0.0, 70.0], [50.0, 250.0]], "coordinate": "km"}

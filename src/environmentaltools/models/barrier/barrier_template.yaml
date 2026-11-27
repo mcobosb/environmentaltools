@@ -11,7 +11,7 @@
 #   python -m environmentaltools.models.barrier all barrier.yaml           the four in a row
 #
 # As it comes, it models an idealised channel and runs with one 'all': the base case, the two example cases of
-# cases.xlsx (the reference and Manning × 1.1), their runs and their comparison. Then replace block 1 with your
+# cases.xlsx (base_case and Manning × 1.1), their runs and their comparison. Then replace block 1 with your
 # estuary (DEM, axis, tide, discharge: put the files in inputs/). From Python: project = barrier.load_project("barrier.yaml"), then
 # barrier.prepare_base(project), barrier.prepare(project), barrier.run(project), barrier.postprocess(project).
 # Guide: "BARRIER: user guide" in the documentation of environmentaltools.
@@ -156,7 +156,7 @@ postprocess:
                                 # W for the width between banks)
   forcings: true                # sheet 'forcings' in timeseries.xlsx: discharge at the upstream boundary and level
                                 # at the mouth, read from the output (they equal the imposed series)
-  reference: {case: reference}  # compare every case with: {case: reference} (a case of the list) or
+  reference: {case: base_case}  # compare every case with: {case: base_case} (a case of the list) or
                                 # {file: other_run.nc, name: label} (any BARRIER output, also processed); null: none
   tolerances: null              # {variable: largest difference taken as 'equal'}; null → eta 0.005, Q 1, S 0.05, A 1
   stations_km: null             # stations of the comparison figure (null → 4 from the mouth to 80 % of the channel)

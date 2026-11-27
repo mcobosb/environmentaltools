@@ -92,9 +92,12 @@ def _along_channel(case_dir):
     return read_csv(Path(case_dir) / read_config(case_dir)["geometry"]["along_channel_file"])
 
 
-#: Columns of a new cases table (examples of each kind of change).
-TEMPLATE_COLUMNS = ["case", "description", "along_channel.nmann.scale", "along_channel.kh.scale",
-                    "hydrodynamics.courant_number", "run.end_date", "files.tides.csv"]
+#: Columns of a new cases table: the names of barrier.yaml (see
+#: :data:`~environmentaltools.models.barrier.config.CASE_COLUMNS`), in the order of its sections.
+TEMPLATE_COLUMNS = ["case", "description", "end", "courant_number", "timestep", "salinity", "river_salinity",
+                    "nmann", "nmann_scale", "kh", "kh_scale", "Sf", "Sf_scale", "beta", "beta_scale",
+                    "kh_discharge_exponent", "kh_reference_discharge", "kh_discharge_window_hours", "kh_discharge_max",
+                    "inflow_mixing_alpha", "executable"]
 
 
 def cases_to_table(cases):
@@ -137,32 +140,33 @@ def write_cases_table(file_name, cases=None, descriptions=None):
     """
     from ._xlsx import write_tables
 
+    from .config import CASE_COLUMNS
+
     if cases:
         table = cases_to_table(cases)
         table.insert(1, "description", [(descriptions or {}).get(c, "") for c in table["case"]])
     else:
-        table = pd.DataFrame([{"case": "reference", "description": "base case without changes"},
+        table = pd.DataFrame([{"case": "base_case", "description": "the base case without changes"},
                               {"case": "manning_x1.1", "description": "Manning n of every section × 1.1",
-                               "along_channel.nmann.scale": 1.1}], columns=TEMPLATE_COLUMNS)
-    return write_tables(Path(file_name), {"cases": table}, legend={
-        "use": "One row per case: the base case with the changes of its row. An empty cell means 'as in the base "
-               "case'. Add columns for other changes. After editing, run prepare (it only redoes what changed)",
+                               "nmann_scale": 1.1}], columns=TEMPLATE_COLUMNS)
+    legend = {
+        "use": "One row per case: the base case with the changes of its row; the first row, base_case, without "
+               "changes. An empty cell means 'as in the base case'. The columns have the names of barrier.yaml "
+               "(sections simulation and parameters). After editing, run prepare (it only redoes what changed)",
         "case": "Name of the case (also the name of its folder)",
         "description": "Free text (ignored), as any column starting with '_'",
-        "along_channel.<column>.<option>": "Section parameters (column: nmann, kh, Sf, beta). Options: value "
-                                           "(constant), scale (× a number, or [[x, factor], …] interpolated), add "
-                                           "(+), points ([[x, value], …], interpolated), steps ([[x_from, value], "
-                                           "…], by stretches), sigma (Gaussian smoothing, in sections), file (csv x, "
-                                           "value next to this table, used as points), coordinate (x of the lists: "
-                                           "'x' = m from the upstream boundary, the default; 'km' = km from the "
-                                           "mouth)",
-        "files.<name in the case>": "File that replaces that input of the base case (relative to this table), e.g. "
-                                    "files.tides.csv = tides_2010.csv",
-        "executable": "BARRIER build of the case: a name of 'executables' in the project file (or a path); empty → "
-                      "the project executable",
-        "<key.of.config.yaml>": "Any key of BARRIER's config.yaml written with dots, e.g. hydrodynamics.courant_number, "
-                                "run.end_date (2010-03-01T00:00:00), transport.salinity.beta",
-    })
+        **{col: text for col, (_, text) in CASE_COLUMNS.items()},
+        "advanced: along_channel.<column>.<option>": "Section parameters with every option of set_section_parameter: "
+                                                     "value, scale (a number or [[km, factor], …]), add, points, steps, "
+                                                     "sigma (Gaussian smoothing, in sections), file (csv next to this "
+                                                     "table, used as points), coordinate ('km' = km from the mouth; "
+                                                     "'x' = m from the upstream boundary, the default)",
+        "advanced: files.<name in the case>": "File that replaces that input of the base case as it is (BARRIER "
+                                              "format, relative to this table), e.g. files.tides.csv = tides_2010.csv",
+        "advanced: <key.of.config.yaml>": "Any other key of BARRIER's config.yaml written with dots, e.g. "
+                                          "transport.salinity.beta, hydrodynamics.manning_eta",
+    }
+    return write_tables(Path(file_name), {"cases": table}, legend=legend)
 
 
 def prepare(project, overwrite=False, overview=True, figures=True, verbose=True):

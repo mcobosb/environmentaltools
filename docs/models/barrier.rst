@@ -196,23 +196,23 @@ Step 3. Check the installation with the idealised channel
   rectangular channel 20 km long, 300 m wide, bed at −5 m, Manning
   n = 0.025, from 1 to 15 January 2020, with a tide of 1 m at the mouth,
   50 m³/s from upstream and sea water of 36 psu. The table has two cases:
-  ``reference`` (the base case as it is) and ``manning_x1.1`` (Manning n of
+  ``base_case`` (the base case as it is) and ``manning_x1.1`` (Manning n of
   every section × 1.1).
 - ``all`` writes the base case (``base_case/``, ``base_report/``), prepares
   the cases (``cases/``), runs them (``results/``) and analyses them
-  (``postprocess/``), comparing ``manning_x1.1`` with ``reference``. A few
+  (``postprocess/``), comparing ``manning_x1.1`` with ``base_case``. A few
   seconds.
 
 :Check: the screen ends with both cases ``done`` and the differences of
    ``manning_x1.1`` with the reference (RMSE of 2 cm in level and 0.28 psu in
    salinity), and:
 
-   - ``postprocess/reference/timeseries_eta.png``: a tide of ±1.00 m at the
+   - ``postprocess/base_case/timeseries_eta.png``: a tide of ±1.00 m at the
      mouth that grows slightly upstream (−1.10 to +1.21 m at km 19);
-   - ``postprocess/reference/along_channel_S.png``: the salt enters and settles
+   - ``postprocess/base_case/along_channel_S.png``: the salt enters and settles
      in about 5 days; at the end the tidal-mean salinity is above 1 psu up to
      km 14 and above 10 psu up to km 7.5;
-   - ``postprocess/manning_x1.1/vs_reference.png``: both cases almost on top of
+   - ``postprocess/manning_x1.1/vs_base_case.png``: both cases almost on top of
      each other, in level over the first days and in tidal-mean salinity at
      four stations.
 
@@ -581,12 +581,13 @@ Step 8. Define the cases
 :You need: the base case of steps 6 and 7.
 :You get: ``cases.xlsx`` with your cases, one row per case.
 
-Every case is the base case plus changes: the reference, the calibration
-trials, the scenarios. ``new`` wrote ``cases.xlsx`` with two examples
-(``reference`` and ``manning_x1.1``) and a ``legend`` sheet; keep the row
-``reference`` (block 4 compares every case with it) and replace or add the
-rest. One row per case, one column per change; **an empty cell means "as in
-the base case"**. Columns:
+Every case is the base case plus changes: the calibration trials, the
+scenarios. ``new`` wrote ``cases.xlsx`` with two examples (``base_case`` and
+``manning_x1.1``), every usual column already in place, and a ``legend``
+sheet. Keep ``base_case`` as the first row, without changes (block 4 compares
+every case with it), and replace or add the rest. One row per case, one column
+per change; **an empty cell means "as in the base case"**. The columns have
+the names of ``barrier.yaml``:
 
 .. list-table::
    :header-rows: 1
@@ -598,17 +599,43 @@ the base case"**. Columns:
      - Name of the case and of its folder.
    * - ``description``, ``_anything``
      - Free text, ignored.
-   * - ``hydrodynamics.courant_number``, ``run.end_date``…
-     - Any key of ``config.yaml`` written with dots.
-   * - ``along_channel.<column>.<option>``
-     - Section parameters (``nmann``, ``kh``, ``Sf``, ``beta``). Options:
-       ``value``, ``scale``, ``add``, ``points`` (``[[x, value], …]``),
-       ``steps`` (``[[x_from, value], …]``), ``sigma`` (Gaussian smoothing, in
-       sections), ``file`` (csv ``x, value``), ``coordinate`` (``x`` or ``km``).
-   * - ``files.<name in the case>``
-     - File that replaces that input, e.g. ``files.tides.csv = tides_2010.csv``.
+   * - ``end``, ``courant_number``, ``timestep``
+     - As in the section ``simulation``: end of the run (a date; the boundary
+       series of the base case must cover it), Courant number, output
+       interval (s).
+   * - ``salinity``, ``river_salinity``
+     - Sea salinity at the mouth and of the river (psu), constant.
+   * - ``nmann``, ``Sf``, ``kh``, ``beta``
+     - As in the section ``parameters``: a number (every section), a csv of km
+       and value next to the table, or ``[[km, value], …]`` (linear in
+       between, constant beyond).
+   * - ``nmann_scale``, ``Sf_scale``, ``kh_scale``, ``beta_scale``
+     - The profile of the base case × a number.
+   * - ``kh_discharge_exponent``, ``kh_reference_discharge``,
+       ``kh_discharge_window_hours``, ``kh_discharge_max``,
+       ``inflow_mixing_alpha``
+     - Calibrated options of BARRIER (as ``parameters: config``).
    * - ``executable``
      - Name of a build of ``executables`` (block 3), or a path.
+
+Advanced, for anything else:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 38 62
+
+   * - Column
+     - Meaning
+   * - ``hydrodynamics.manning_eta``, ``transport.salinity.beta``…
+     - Any key of ``config.yaml`` written with dots.
+   * - ``along_channel.<column>.<option>``
+     - Section parameters with every option: ``value``, ``scale`` (a number or
+       ``[[km, factor], …]``), ``add``, ``points``, ``steps``
+       (``[[from, value], …]``), ``sigma`` (Gaussian smoothing, in sections),
+       ``file`` (csv), ``coordinate`` (``x`` or ``km``).
+   * - ``files.<name in the case>``
+     - File that replaces that input as it is (BARRIER format), e.g.
+       ``files.tides.csv = tides_2010.csv``.
 
 For example, ``along_channel.kh.scale = [[0, 0.7], [20, 0.7], [22, 1], [105, 1]]``
 with ``along_channel.kh.coordinate = km`` multiplies Kh by 0.7 in the first
