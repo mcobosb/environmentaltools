@@ -425,7 +425,7 @@ def new_project(folder, overwrite=False, verbose=True):
 
     The project file has the four blocks of the workflow (the model, the cases, the runs, the analysis) with every
     option commented. The cases table has two example cases: ``base_case`` (the base case, which the others are
-    compared with) and ``manning_x1.1``. As it comes the project models an idealised channel and runs with one
+    compared with) and ``001_manning_x1.1``. As it comes the project models an idealised channel and runs with one
     ``all``; then block 1 is replaced with the real channel, with its files in the empty folder ``inputs``.
 
     Args:

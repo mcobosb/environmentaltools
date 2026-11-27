@@ -431,8 +431,8 @@ def test_cases_table_template_created(base_case, tmp_path):
     manifest = barrier.prepare(barrier.load_project(f), verbose=False)
     assert manifest.empty and (tmp_path / "cases.xlsx").exists()
     project = barrier.load_project(f)                       # the template has two example cases
-    assert project.case_names == ["base_case", "manning_x1.1"]
-    assert project["variants"]["manning_x1.1"] == {"along_channel": {"nmann": {"scale": 1.1}}}
+    assert project.case_names == ["base_case", "001_manning_x1.1"]
+    assert project["variants"]["001_manning_x1.1"] == {"along_channel": {"nmann": {"scale": 1.1}}}
     with pytest.raises(ValueError):
         pd.DataFrame({"case": ["a", "a"]}).to_excel(tmp_path / "dup.xlsx", index=False)
         barrier.read_cases_table(tmp_path / "dup.xlsx")
@@ -1025,7 +1025,7 @@ def test_new_project_runs_as_it_comes(tmp_path, monkeypatch, capsys):
         barrier.new_project(folder)
 
     project = barrier.load_project(f)
-    assert project.case_names == ["base_case", "manning_x1.1"]
+    assert project.case_names == ["base_case", "001_manning_x1.1"]
     assert project["postprocess"]["reference"] == {"case": "base_case"}
 
     monkeypatch.setenv("BARRIER_EXE", str(fake_barrier(tmp_path)))
@@ -1034,7 +1034,7 @@ def test_new_project_runs_as_it_comes(tmp_path, monkeypatch, capsys):
     for case in project.case_names:
         assert (folder / "results" / case / "done.json").exists()
         assert (folder / "postprocess" / case / "timeseries.xlsx").exists()
-    assert (folder / "postprocess" / "manning_x1.1" / "vs_base_case.xlsx").exists()
+    assert (folder / "postprocess" / "001_manning_x1.1" / "vs_base_case.xlsx").exists()
 
 
 def test_cases_table_named_columns(tmp_path):

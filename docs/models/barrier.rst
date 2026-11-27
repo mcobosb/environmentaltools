@@ -196,15 +196,15 @@ Step 3. Check the installation with the idealised channel
   rectangular channel 20 km long, 300 m wide, bed at −5 m, Manning
   n = 0.025, from 1 to 15 January 2020, with a tide of 1 m at the mouth,
   50 m³/s from upstream and sea water of 36 psu. The table has two cases:
-  ``base_case`` (the base case as it is) and ``manning_x1.1`` (Manning n of
+  ``base_case`` (the base case as it is) and ``001_manning_x1.1`` (Manning n of
   every section × 1.1).
 - ``all`` writes the base case (``base_case/``, ``base_report/``), prepares
   the cases (``cases/``), runs them (``results/``) and analyses them
-  (``postprocess/``), comparing ``manning_x1.1`` with ``base_case``. A few
+  (``postprocess/``), comparing ``001_manning_x1.1`` with ``base_case``. A few
   seconds.
 
 :Check: the screen ends with both cases ``done`` and the differences of
-   ``manning_x1.1`` with the reference (RMSE of 2 cm in level and 0.28 psu in
+   ``001_manning_x1.1`` with the reference (RMSE of 2 cm in level and 0.28 psu in
    salinity), and:
 
    - ``postprocess/base_case/timeseries_eta.png``: a tide of ±1.00 m at the
@@ -212,7 +212,7 @@ Step 3. Check the installation with the idealised channel
    - ``postprocess/base_case/along_channel_S.png``: the salt enters and settles
      in about 5 days; at the end the tidal-mean salinity is above 1 psu up to
      km 14 and above 10 psu up to km 7.5;
-   - ``postprocess/manning_x1.1/vs_base_case.png``: both cases almost on top of
+   - ``postprocess/001_manning_x1.1/vs_base_case.png``: both cases almost on top of
      each other, in level over the first days and in tidal-mean salinity at
      four stations.
 
@@ -583,7 +583,7 @@ Step 8. Define the cases
 
 Every case is the base case plus changes: the calibration trials, the
 scenarios. ``new`` wrote ``cases.xlsx`` with two examples (``base_case`` and
-``manning_x1.1``), every usual column already in place, and a ``legend``
+``001_manning_x1.1``), every usual column already in place, and a ``legend``
 sheet. Keep ``base_case`` as the first row, without changes (block 4 compares
 every case with it), and replace or add the rest. One row per case, one column
 per change; **an empty cell means "as in the base case"**. Each column is a
@@ -596,7 +596,11 @@ key of a section of ``barrier.yaml``, ``<section>.<key>``:
    * - Column
      - Meaning
    * - ``case``
-     - Name of the case and of its folder.
+     - Name of the case and of its folder: ``base_case`` first, then the
+       others numbered in the order they are run, ``001_name``,
+       ``002_name``…, so that the folders sort in that order. Renaming a case
+       creates a new folder; ``prepare`` lists the old one, which it does not
+       remove.
    * - ``description``, ``_anything``
      - Free text, ignored.
    * - ``simulation.end``, ``simulation.courant_number``,

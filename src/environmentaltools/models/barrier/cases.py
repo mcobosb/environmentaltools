@@ -146,14 +146,15 @@ def write_cases_table(file_name, cases=None, descriptions=None):
         table.insert(1, "description", [(descriptions or {}).get(c, "") for c in table["case"]])
     else:
         table = pd.DataFrame([{"case": "base_case", "description": "the base case without changes"},
-                              {"case": "manning_x1.1", "description": "Manning n of every section × 1.1",
+                              {"case": "001_manning_x1.1", "description": "Manning n of every section × 1.1",
                                "parameters.nmann_scale": 1.1}], columns=TEMPLATE_COLUMNS)
     legend = {
         "use": "One row per case: the base case with the changes of its row; the first row, base_case, without "
                "changes. An empty cell means 'as in the base case'. Each column is a key of a section of "
                "barrier.yaml: simulation.<key> or parameters.<key>. After editing, run prepare (it only redoes what "
                "changed)",
-        "case": "Name of the case (also the name of its folder)",
+        "case": "Name of the case (also the name of its folder): base_case first, then the others numbered in the "
+                "order they are run, 001_name, 002_name…",
         "description": "Free text (ignored), as any column starting with '_'",
         **{col: text for col, (_, text) in CASE_COLUMNS.items()},
         "config.<path in config.yaml>": "Any option of BARRIER, as under 'config' of the sections simulation and "
