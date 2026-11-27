@@ -193,7 +193,8 @@ def read_series(file_name):
         sep = ";" if ";" in first else "," if "," in first else r"\s+"
         field = re.split(sep, first)[0].strip()
         is_value = pd.notna(pd.to_numeric(field, errors="coerce")) or pd.notna(pd.to_datetime(field, errors="coerce"))
-        df = pd.read_csv(f, sep=sep, engine="python", header=None if is_value else 0)   # header: not a time
+        df = pd.read_csv(f, sep=sep, header=None if is_value else 0,   # header: not a time
+                         float_precision="round_trip")                 # every digit, as written
     if df.shape[1] < 2:
         raise ValueError(f"{f.name}: needs two columns (time, value)")
     t = pd.to_numeric(df.iloc[:, 0], errors="coerce")

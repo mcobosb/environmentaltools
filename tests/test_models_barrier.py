@@ -940,6 +940,9 @@ def test_read_series_formats(tmp_path):
     assert isinstance(dated.index, pd.DatetimeIndex) and dated.tolist() == [0.5, 0.7]
     assert barrier.read_series(tmp_path / "seconds.csv").index.tolist() == [0.0, 3600.0]
     assert barrier.read_series(tmp_path / "spaces.txt").tolist() == [1.5, 1.6]
+    values = [0.07750888407555664, 1.046186575066534, 21.54459501553473, -4.2700000000000005, 0.1 + 0.2]
+    (tmp_path / "exact.csv").write_text("time,value\n" + "".join(f"{i * 600},{v!r}\n" for i, v in enumerate(values)))
+    assert barrier.read_series(tmp_path / "exact.csv").tolist() == values         # every digit, as written
 
 
 def test_prepare_simulation_only_when_pending(tmp_path, capsys):
