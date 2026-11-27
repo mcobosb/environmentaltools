@@ -565,7 +565,7 @@ has entered only 25 km after them.
 :func:`write_tributaries` and name the file in
 ``simulation.config: {hydrodynamics: {forcing: {tributaries_file: tributaries.csv}}}``.
 
-:Check: ``base_report/simulation.png`` (the level at the mouth, the
+:Check: ``base_report/forcings.png`` (the level at the mouth, the
    discharge and the salinity of the sea and of the river as BARRIER will read
    them, over the period of the run, with 5 % shaded on each side to see that
    the series cover it), the warnings on the screen (a series that does not

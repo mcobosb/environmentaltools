@@ -265,7 +265,7 @@ def prepare_simulation(project, force=False, verbose=True):
     sections are the place to change them. Since the base case changes,
     :func:`~environmentaltools.models.barrier.prepare` then creates the cases again.
 
-    ``base_report_dir/simulation.png`` shows the boundary series as BARRIER will read them, with the period of the
+    ``base_report_dir/forcings.png`` shows the boundary series as BARRIER will read them, with the period of the
     run shaded (:func:`~environmentaltools.models.barrier.plot_boundaries`).
 
     ``salinity`` (sea, at the mouth) and ``river_salinity`` (upstream boundary) are a number or a series file, like
@@ -289,6 +289,10 @@ def prepare_simulation(project, force=False, verbose=True):
     if why is None:
         if verbose:
             print(f"Simulation: up to date ({base})")
+        if not (report / "forcings.png").exists():           # e.g. a report from before the figure had this name
+            from .plot import plot_boundaries
+
+            plot_boundaries(base, file_name=report / "forcings.png")
         return False
     if verbose:
         print(f"Simulation: {why} → writing config.yaml and the series")
@@ -297,7 +301,7 @@ def prepare_simulation(project, force=False, verbose=True):
     from .plot import plot_boundaries
 
     report.mkdir(parents=True, exist_ok=True)
-    plot_boundaries(base, file_name=report / "simulation.png")
+    plot_boundaries(base, file_name=report / "forcings.png")
 
     save_signature(report / "simulation_signature.json", settings, files, base, outputs)
     return True

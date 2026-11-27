@@ -891,8 +891,8 @@ def test_check_figures_of_the_base_case(tmp_path):
     sea = pd.Series(35.0, index=dates)
     case = barrier.new_base_case(tmp_path / "c", "2020-01-10", "2020-01-12", tide={"amplitude": 1.0}, discharge=10,
                                  salinity=sea, river_salinity=0.6, verbose=False)
-    fig = barrier.plot_boundaries(case, file_name=tmp_path / "simulation.png")
-    assert (tmp_path / "simulation.png").exists() and len(fig.axes) == 3
+    fig = barrier.plot_boundaries(case, file_name=tmp_path / "forcings.png")
+    assert (tmp_path / "forcings.png").exists() and len(fig.axes) == 3
     left, right = fig.axes[0].get_xlim()
     assert right - left < 3                              # the run (2 days) and a margin, not the whole series
 
@@ -952,11 +952,14 @@ def test_prepare_simulation_only_when_pending(tmp_path, capsys):
     f = tmp_path / "barrier.yaml"
     f.write_text(yaml.safe_dump({"base_case": "base", "simulation": sim, "cases": {"a": {}}}))
     assert barrier.prepare_simulation(barrier.load_project(f), verbose=False)
-    assert (tmp_path / "base_report" / "simulation.png").exists()            # the boundary series, to check them
+    assert (tmp_path / "base_report" / "forcings.png").exists()            # the boundary series, to check them
     cfg = barrier.read_config(tmp_path / "base")
     assert cfg["hydrodynamics"]["manning_eta"] is True and cfg["hydrodynamics"]["tvd_limiter"]["enabled"] is True
     assert cfg["transport"]["salinity"]["enabled"] is False
     assert not barrier.prepare_simulation(barrier.load_project(f), verbose=False)          # up to date
+    (tmp_path / "base_report" / "forcings.png").unlink()
+    assert not barrier.prepare_simulation(barrier.load_project(f), verbose=False)          # only the figure again
+    assert (tmp_path / "base_report" / "forcings.png").exists()
 
     st = (tmp_path / "inputs" / "tide.csv").stat()                                      # a new tide file
     os.utime(tmp_path / "inputs" / "tide.csv", ns=(st.st_atime_ns, st.st_mtime_ns + 10 ** 9))
