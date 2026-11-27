@@ -641,6 +641,17 @@ Advanced, for anything else:
      - File that replaces that input as it is (BARRIER format), e.g.
        ``files.tides.csv = tides_2010.csv``.
 
+**Where each change goes.** A case changes two files of its folder:
+
+- ``parameters.*`` changes a column of ``along_channel_data.csv``: one value
+  per section, fixed during the whole run (e.g. ``parameters.kh`` is Kh(x)).
+- ``simulation.*`` and ``config.*`` change ``config.yaml``: options of the
+  run, read by BARRIER while it runs. An option that makes a parameter vary in
+  time is one of these, not a column: e.g. the discharge-dependent Kh of the
+  build ``feature/kh-discharge``, Kh(x, t) = Kh(x)·(Qm(t)/Qref)^m, takes Kh(x)
+  from the column and m, Qref and the window of the mean discharge Qm from
+  ``config.transport.salinity.kh_discharge_*``.
+
 For example, ``along_channel.kh.scale = [[0, 0.7], [20, 0.7], [22, 1], [105, 1]]``
 with ``along_channel.kh.coordinate = km`` multiplies Kh by 0.7 in the first
 20 km from the mouth and leaves it unchanged beyond km 22. A long profile is
@@ -671,12 +682,19 @@ The step ``prepare`` (:func:`prepare`) copies the base case into
 is out of date) and ``section_parameters.png`` (n, Kh, Sf and β of the case
 against the base case).
 
+The base case (``base_case/``) never changes with the cases: it is the
+starting point, and each case is a copy with the changes of its row. An option
+that only a case adds (e.g. a ``config.*`` column) is therefore only in that
+case's ``cases/<case>/config.yaml``, not in ``base_case/config.yaml``.
+
 :Check: **before running**, ``cases/cases_overview.xlsx``: every value of
    ``config.yaml`` and every input file, base case and cases side by side, in
    orange what differs from the base case; the sheet ``section_parameters``
    gives the minimum, mean and maximum of n, Kh, Sf and β of each case. Check
    also the warnings of the screen: ``prepare`` warns about settings known to
-   give a wrong result without an error (:func:`check_config`).
+   give a wrong result without an error (:func:`check_config`). To see a case
+   as BARRIER will read it, open its ``cases/<case>/config.yaml`` and
+   ``along_channel_data.csv``.
 
 :func:`create_case` creates one case folder from a base case, outside a
 project.
