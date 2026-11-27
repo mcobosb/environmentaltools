@@ -144,6 +144,9 @@ def read_cases_table(file_name, sheet_name=None):
             keys = list(CASE_COLUMNS[col][0])
             if keys[0] == "along_channel" and len(keys) == 2:            # a parameter: number, csv or points
                 if isinstance(value, str):
+                    if not (f.parent / value).exists():
+                        raise FileNotFoundError(f"{f.name}, column '{col}': {f.parent / value} does not exist "
+                                                "(paths are relative to the cases table)")
                     pts = pd.read_csv(f.parent / value, float_precision="round_trip")
                     value = pts.iloc[:, :2].to_numpy(dtype=float).tolist()
                 if isinstance(value, list):
