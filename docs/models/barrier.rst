@@ -586,8 +586,8 @@ scenarios. ``new`` wrote ``cases.xlsx`` with two examples (``base_case`` and
 ``manning_x1.1``), every usual column already in place, and a ``legend``
 sheet. Keep ``base_case`` as the first row, without changes (block 4 compares
 every case with it), and replace or add the rest. One row per case, one column
-per change; **an empty cell means "as in the base case"**. The columns have
-the names of ``barrier.yaml``:
+per change; **an empty cell means "as in the base case"**. Each column is a
+key of a section of ``barrier.yaml``, ``<section>.<key>``:
 
 .. list-table::
    :header-rows: 1
@@ -599,22 +599,26 @@ the names of ``barrier.yaml``:
      - Name of the case and of its folder.
    * - ``description``, ``_anything``
      - Free text, ignored.
-   * - ``end``, ``courant_number``, ``timestep``
+   * - ``simulation.end``, ``simulation.courant_number``,
+       ``simulation.timestep``
      - As in the section ``simulation``: end of the run (a date; the boundary
        series of the base case must cover it), Courant number, output
        interval (s).
-   * - ``salinity``, ``river_salinity``
+   * - ``simulation.salinity``, ``simulation.river_salinity``
      - Sea salinity at the mouth and of the river (psu), constant.
-   * - ``nmann``, ``Sf``, ``kh``, ``beta``
+   * - ``parameters.nmann``, ``parameters.Sf``, ``parameters.kh``,
+       ``parameters.beta``
      - As in the section ``parameters``: a number (every section), a csv of km
        and value next to the table, or ``[[km, value], …]`` (linear in
        between, constant beyond).
-   * - ``nmann_scale``, ``Sf_scale``, ``kh_scale``, ``beta_scale``
+   * - ``parameters.nmann_scale``, ``parameters.kh_scale``…
      - The profile of the base case × a number.
-   * - ``kh_discharge_exponent``, ``kh_reference_discharge``,
-       ``kh_discharge_window_hours``, ``kh_discharge_max``,
-       ``inflow_mixing_alpha``
-     - Calibrated options of BARRIER (as ``parameters: config``).
+   * - ``parameters.kh_discharge_exponent``,
+       ``parameters.kh_reference_discharge``,
+       ``parameters.kh_discharge_window_hours``,
+       ``parameters.kh_discharge_max``, ``parameters.inflow_mixing_alpha``
+     - Calibrated options of BARRIER (in ``barrier.yaml``, under
+       ``parameters: config``).
    * - ``executable``
      - Name of a build of ``executables`` (block 3), or a path.
 

@@ -94,10 +94,10 @@ def _along_channel(case_dir):
 
 #: Columns of a new cases table: the names of barrier.yaml (see
 #: :data:`~environmentaltools.models.barrier.config.CASE_COLUMNS`), in the order of its sections.
-TEMPLATE_COLUMNS = ["case", "description", "end", "courant_number", "timestep", "salinity", "river_salinity",
-                    "nmann", "nmann_scale", "kh", "kh_scale", "Sf", "Sf_scale", "beta", "beta_scale",
-                    "kh_discharge_exponent", "kh_reference_discharge", "kh_discharge_window_hours", "kh_discharge_max",
-                    "inflow_mixing_alpha", "executable"]
+TEMPLATE_COLUMNS = ["case", "description"] + [f"simulation.{k}" for k in (
+    "end", "courant_number", "timestep", "salinity", "river_salinity")] + [f"parameters.{k}" for k in (
+    "nmann", "nmann_scale", "kh", "kh_scale", "Sf", "Sf_scale", "beta", "beta_scale", "kh_discharge_exponent",
+    "kh_reference_discharge", "kh_discharge_window_hours", "kh_discharge_max", "inflow_mixing_alpha")] + ["executable"]
 
 
 def cases_to_table(cases):
@@ -148,11 +148,12 @@ def write_cases_table(file_name, cases=None, descriptions=None):
     else:
         table = pd.DataFrame([{"case": "base_case", "description": "the base case without changes"},
                               {"case": "manning_x1.1", "description": "Manning n of every section × 1.1",
-                               "nmann_scale": 1.1}], columns=TEMPLATE_COLUMNS)
+                               "parameters.nmann_scale": 1.1}], columns=TEMPLATE_COLUMNS)
     legend = {
         "use": "One row per case: the base case with the changes of its row; the first row, base_case, without "
-               "changes. An empty cell means 'as in the base case'. The columns have the names of barrier.yaml "
-               "(sections simulation and parameters). After editing, run prepare (it only redoes what changed)",
+               "changes. An empty cell means 'as in the base case'. Each column is a key of a section of "
+               "barrier.yaml: simulation.<key> or parameters.<key>. After editing, run prepare (it only redoes what "
+               "changed)",
         "case": "Name of the case (also the name of its folder)",
         "description": "Free text (ignored), as any column starting with '_'",
         **{col: text for col, (_, text) in CASE_COLUMNS.items()},

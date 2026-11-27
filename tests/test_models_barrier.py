@@ -1038,19 +1038,19 @@ def test_new_project_runs_as_it_comes(tmp_path, monkeypatch, capsys):
 
 
 def test_cases_table_named_columns(tmp_path):
-    """Columns with the names of barrier.yaml: the same changes as the advanced dotted columns."""
+    """Columns <section of barrier.yaml>.<key>: the same changes as the advanced dotted columns."""
     pd.DataFrame({"km": [0.0, 50.0], "kh": [70.0, 250.0]}).to_csv(tmp_path / "kh_km.csv", index=False)
     pd.DataFrame({
         "case": ["base_case", "named", "advanced"],
-        "end": [None, "2008-06-01", None],
+        "simulation.end": [None, "2008-06-01", None],
         "run.end_date": [None, None, "2008-06-01T00:00:00"],
-        "nmann": [None, 0.02, None], "along_channel.nmann.value": [None, None, 0.02],
-        "kh": [None, "kh_km.csv", None], "along_channel.kh.points": [None, None, "[[0, 70], [50, 250]]"],
+        "parameters.nmann": [None, 0.02, None], "along_channel.nmann.value": [None, None, 0.02],
+        "parameters.kh": [None, "kh_km.csv", None], "along_channel.kh.points": [None, None, "[[0, 70], [50, 250]]"],
         "along_channel.kh.coordinate": [None, None, "km"],
-        "Sf_scale": [None, 1.2, None], "along_channel.Sf.scale": [None, None, 1.2],
-        "river_salinity": [None, 0.6, None],
+        "parameters.Sf_scale": [None, 1.2, None], "along_channel.Sf.scale": [None, None, 1.2],
+        "simulation.river_salinity": [None, 0.6, None],
         "transport.salinity.boundary_conditions.upstream.value": [None, None, 0.6],
-        "kh_discharge_exponent": [None, 0.8, None], "transport.salinity.kh_discharge_exponent": [None, None, 0.8],
+        "parameters.kh_discharge_exponent": [None, 0.8, None], "transport.salinity.kh_discharge_exponent": [None, None, 0.8],
         "executable": [None, "khq", "khq"],
     }).to_excel(tmp_path / "cases.xlsx", sheet_name="cases", index=False)
     cases = barrier.read_cases_table(tmp_path / "cases.xlsx")

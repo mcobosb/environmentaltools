@@ -64,33 +64,35 @@ DEFAULTS = {
 
 #: Keys of a case in the project file.
 CASE_KEYS = {"config", "along_channel", "files", "executable"}
-#: Columns of the cases table with the names of barrier.yaml: {column: (what it changes, legend text)}. A parameter
-#: column (nmann, Sf, kh, beta) is a number (the same in every section), a csv file of km and value next to the table,
-#: or a list [[km, value], ...] (linear in between); <parameter>_scale multiplies the profile of the base case.
+#: Columns of the cases table, named <section of barrier.yaml>.<key>: {column: (what it changes, legend text)}. A
+#: parameter column (parameters.nmann, .Sf, .kh, .beta) is a number (the same in every section), a csv file of km and
+#: value next to the table, or a list [[km, value], ...] (linear in between); parameters.<parameter>_scale multiplies
+#: the profile of the base case.
 CASE_COLUMNS = {
     # simulation
-    "end": (("config", "run", "end_date"),
+    "simulation.end": (("config", "run", "end_date"),
             "End of the run (date, e.g. 2008-06-01); the boundary series of the base case must cover it"),
-    "courant_number": (("config", "hydrodynamics", "courant_number"), "Courant number"),
-    "timestep": (("config", "run", "timestep"), "Output interval (s)"),
-    "salinity": (("config", "transport", "salinity", "boundary_conditions", "downstream", "value"),
+    "simulation.courant_number": (("config", "hydrodynamics", "courant_number"), "Courant number"),
+    "simulation.timestep": (("config", "run", "timestep"), "Output interval (s)"),
+    "simulation.salinity": (("config", "transport", "salinity", "boundary_conditions", "downstream", "value"),
                  "Sea salinity at the mouth (psu), constant: replaces the value or the series of the base case"),
-    "river_salinity": (("config", "transport", "salinity", "boundary_conditions", "upstream", "value"),
+    "simulation.river_salinity": (("config", "transport", "salinity", "boundary_conditions", "upstream", "value"),
                        "Salinity of the river water at the upstream boundary (psu), constant"),
     # parameters
-    **{p: (("along_channel", p), f"{name}: a number (every section), a csv of km and value next to this table, or "
-                                 "[[km, value], ...] (linear in between, constant beyond)")
+    **{f"parameters.{p}": (("along_channel", p), f"{name}: a number (every section), a csv of km and value next to "
+                                                 "this table, or [[km, value], ...] (linear in between, constant "
+                                                 "beyond)")
        for p, name in (("nmann", "Manning n"), ("Sf", "Storage factor Sf"), ("kh", "Dispersion Kh (m2/s)"),
                        ("beta", "Momentum coefficient β"))},
-    **{f"{p}_scale": (("along_channel", p, "scale"), f"{name} of the base case × this number")
+    **{f"parameters.{p}_scale": (("along_channel", p, "scale"), f"{name} of the base case × this number")
        for p, name in (("nmann", "Manning n"), ("Sf", "Sf"), ("kh", "Kh"), ("beta", "β"))},
-    # calibrated options of BARRIER (section parameters: config)
-    **{k: (("config", "transport", "salinity", k), text) for k, text in (
+    # calibrated options of BARRIER (in barrier.yaml, parameters: config)
+    **{f"parameters.{k}": (("config", "transport", "salinity", k), text) for k, text in (
         ("kh_discharge_exponent", "Kh dependent on the discharge: exponent m of Kh(x)·(Qm/Qref)^m"),
         ("kh_reference_discharge", "Kh dependent on the discharge: Qref (m3/s)"),
         ("kh_discharge_window_hours", "Kh dependent on the discharge: window of the mean discharge Qm (h)"),
         ("kh_discharge_max", "Kh dependent on the discharge: upper bound of Qm (m3/s)"))},
-    "inflow_mixing_alpha": (("config", "transport", "salinity", "boundary_conditions", "downstream",
+    "parameters.inflow_mixing_alpha": (("config", "transport", "salinity", "boundary_conditions", "downstream",
                              "inflow_mixing_alpha"),
                             "Share of the sea salinity in the water entering at the mouth on the flood (0–1)"),
     "executable": (("executable",), "BARRIER build: a name of 'executables' in barrier.yaml (or a path); empty: the "
@@ -105,10 +107,10 @@ def read_cases_table(file_name, sheet_name=None):
 
     - ``case``: name of the case (also its folder name).
     - ``description`` (or ``notes``, ``comment``) and columns starting with ``_``: free text, ignored.
-    - The names of ``barrier.yaml`` (:data:`CASE_COLUMNS`): ``end``, ``courant_number``, ``timestep``, ``salinity``,
-      ``river_salinity``; the parameters ``nmann``, ``Sf``, ``kh``, ``beta`` (a number, a csv of km and value next to
-      the table, or ``[[km, value], ...]``) and ``<parameter>_scale``; the calibrated options ``kh_discharge_*`` and
-      ``inflow_mixing_alpha``; ``executable``.
+    - ``<section of barrier.yaml>.<key>`` (:data:`CASE_COLUMNS`): ``simulation.end``, ``.courant_number``,
+      ``.timestep``, ``.salinity``, ``.river_salinity``; ``parameters.nmann``, ``.Sf``, ``.kh``, ``.beta`` (a number, a
+      csv of km and value next to the table, or ``[[km, value], ...]``) and ``parameters.<parameter>_scale``; the
+      calibrated options ``parameters.kh_discharge_*`` and ``parameters.inflow_mixing_alpha``; ``executable``.
 
     Advanced, any other change:
     - ``along_channel.<column>.<option>``: section parameters (``nmann``, ``kh``, ``Sf``, ``beta``) with the
@@ -150,11 +152,11 @@ def read_cases_table(file_name, sheet_name=None):
                 else:
                     set_nested(case, keys + ["value"], value)
                 return True
-            if col == "end":
+            if col == "simulation.end":
                 value = pd.Timestamp(value).strftime("%Y-%m-%dT%H:%M:%S")
             if col == "executable":
                 value = str(value)
-            if col in ("salinity", "river_salinity"):                    # constant: no series file
+            if col in ("simulation.salinity", "simulation.river_salinity"):      # constant: no series file
                 set_nested(case, keys[:-1] + ["file"], "")
             set_nested(case, keys, value)
             return True
