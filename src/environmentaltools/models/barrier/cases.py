@@ -96,8 +96,7 @@ def _along_channel(case_dir):
 #: :data:`~environmentaltools.models.barrier.config.CASE_COLUMNS`), in the order of its sections.
 TEMPLATE_COLUMNS = ["case", "description"] + [f"simulation.{k}" for k in (
     "end", "courant_number", "timestep", "salinity", "river_salinity")] + [f"parameters.{k}" for k in (
-    "nmann", "nmann_scale", "kh", "kh_scale", "Sf", "Sf_scale", "beta", "beta_scale", "kh_discharge_exponent",
-    "kh_reference_discharge", "kh_discharge_window_hours", "kh_discharge_max", "inflow_mixing_alpha")] + ["executable"]
+    "nmann", "nmann_scale", "kh", "kh_scale", "Sf", "Sf_scale", "beta", "beta_scale")] + ["executable"]
 
 
 def cases_to_table(cases):
@@ -157,6 +156,11 @@ def write_cases_table(file_name, cases=None, descriptions=None):
         "case": "Name of the case (also the name of its folder)",
         "description": "Free text (ignored), as any column starting with '_'",
         **{col: text for col, (_, text) in CASE_COLUMNS.items()},
+        "config.<path in config.yaml>": "Any option of BARRIER, as under 'config' of the sections simulation and "
+                                         "parameters of barrier.yaml; add the column to the right, e.g. "
+                                         "config.transport.salinity.boundary_conditions.downstream.inflow_mixing_alpha "
+                                         "or config.transport.salinity.kh_discharge_exponent (only with a BARRIER "
+                                         "build that has it: BARRIER ignores an unknown option without a warning)",
         "advanced: along_channel.<column>.<option>": "Section parameters with every option of set_section_parameter: "
                                                      "value, scale (a number or [[km, factor], …]), add, points, steps, "
                                                      "sigma (Gaussian smoothing, in sections), file (csv next to this "
@@ -164,8 +168,6 @@ def write_cases_table(file_name, cases=None, descriptions=None):
                                                      "'x' = m from the upstream boundary, the default)",
         "advanced: files.<name in the case>": "File that replaces that input of the base case as it is (BARRIER "
                                               "format, relative to this table), e.g. files.tides.csv = tides_2010.csv",
-        "advanced: <key.of.config.yaml>": "Any other key of BARRIER's config.yaml written with dots, e.g. "
-                                          "transport.salinity.beta, hydrodynamics.manning_eta",
     }
     return write_tables(Path(file_name), {"cases": table}, legend=legend)
 

@@ -1050,7 +1050,8 @@ def test_cases_table_named_columns(tmp_path):
         "parameters.Sf_scale": [None, 1.2, None], "along_channel.Sf.scale": [None, None, 1.2],
         "simulation.river_salinity": [None, 0.6, None],
         "transport.salinity.boundary_conditions.upstream.value": [None, None, 0.6],
-        "parameters.kh_discharge_exponent": [None, 0.8, None], "transport.salinity.kh_discharge_exponent": [None, None, 0.8],
+        "config.transport.salinity.kh_discharge_exponent": [None, 0.8, None],
+        "transport.salinity.kh_discharge_exponent": [None, None, 0.8],
         "executable": [None, "khq", "khq"],
     }).to_excel(tmp_path / "cases.xlsx", sheet_name="cases", index=False)
     cases = barrier.read_cases_table(tmp_path / "cases.xlsx")

@@ -67,7 +67,8 @@ CASE_KEYS = {"config", "along_channel", "files", "executable"}
 #: Columns of the cases table, named <section of barrier.yaml>.<key>: {column: (what it changes, legend text)}. A
 #: parameter column (parameters.nmann, .Sf, .kh, .beta) is a number (the same in every section), a csv file of km and
 #: value next to the table, or a list [[km, value], ...] (linear in between); parameters.<parameter>_scale multiplies
-#: the profile of the base case.
+#: the profile of the base case. Options of BARRIER itself (standard or of a build) are not here: they go as
+#: config.<path in config.yaml>, as under simulation: config and parameters: config of barrier.yaml.
 CASE_COLUMNS = {
     # simulation
     "simulation.end": (("config", "run", "end_date"),
@@ -86,15 +87,6 @@ CASE_COLUMNS = {
                        ("beta", "Momentum coefficient β"))},
     **{f"parameters.{p}_scale": (("along_channel", p, "scale"), f"{name} of the base case × this number")
        for p, name in (("nmann", "Manning n"), ("Sf", "Sf"), ("kh", "Kh"), ("beta", "β"))},
-    # calibrated options of BARRIER (in barrier.yaml, parameters: config)
-    **{f"parameters.{k}": (("config", "transport", "salinity", k), text) for k, text in (
-        ("kh_discharge_exponent", "Kh dependent on the discharge: exponent m of Kh(x)·(Qm/Qref)^m"),
-        ("kh_reference_discharge", "Kh dependent on the discharge: Qref (m3/s)"),
-        ("kh_discharge_window_hours", "Kh dependent on the discharge: window of the mean discharge Qm (h)"),
-        ("kh_discharge_max", "Kh dependent on the discharge: upper bound of Qm (m3/s)"))},
-    "parameters.inflow_mixing_alpha": (("config", "transport", "salinity", "boundary_conditions", "downstream",
-                             "inflow_mixing_alpha"),
-                            "Share of the sea salinity in the water entering at the mouth on the flood (0–1)"),
     "executable": (("executable",), "BARRIER build: a name of 'executables' in barrier.yaml (or a path); empty: the "
                                     "project executable"),
 }
@@ -109,8 +101,10 @@ def read_cases_table(file_name, sheet_name=None):
     - ``description`` (or ``notes``, ``comment``) and columns starting with ``_``: free text, ignored.
     - ``<section of barrier.yaml>.<key>`` (:data:`CASE_COLUMNS`): ``simulation.end``, ``.courant_number``,
       ``.timestep``, ``.salinity``, ``.river_salinity``; ``parameters.nmann``, ``.Sf``, ``.kh``, ``.beta`` (a number, a
-      csv of km and value next to the table, or ``[[km, value], ...]``) and ``parameters.<parameter>_scale``; the
-      calibrated options ``parameters.kh_discharge_*`` and ``parameters.inflow_mixing_alpha``; ``executable``.
+      csv of km and value next to the table, or ``[[km, value], ...]``) and ``parameters.<parameter>_scale``;
+      ``executable``.
+    - ``config.<path in config.yaml>``: any option of BARRIER, as under ``simulation: config`` and
+      ``parameters: config`` of ``barrier.yaml``, e.g. ``config.transport.salinity.kh_discharge_exponent``.
 
     Advanced, any other change:
     - ``along_channel.<column>.<option>``: section parameters (``nmann``, ``kh``, ``Sf``, ``beta``) with the

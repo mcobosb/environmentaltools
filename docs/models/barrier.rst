@@ -613,14 +613,16 @@ key of a section of ``barrier.yaml``, ``<section>.<key>``:
        between, constant beyond).
    * - ``parameters.nmann_scale``, ``parameters.kh_scale``…
      - The profile of the base case × a number.
-   * - ``parameters.kh_discharge_exponent``,
-       ``parameters.kh_reference_discharge``,
-       ``parameters.kh_discharge_window_hours``,
-       ``parameters.kh_discharge_max``, ``parameters.inflow_mixing_alpha``
-     - Calibrated options of BARRIER (in ``barrier.yaml``, under
-       ``parameters: config``).
    * - ``executable``
      - Name of a build of ``executables`` (block 3), or a path.
+   * - ``config.<path in config.yaml>``
+     - Any option of BARRIER, as under ``config`` of the sections
+       ``simulation`` and ``parameters``, e.g.
+       ``config.transport.salinity.boundary_conditions.downstream.inflow_mixing_alpha``.
+       Not in the template: add the column to the right when a case needs
+       it. An option of a particular build (e.g.
+       ``config.transport.salinity.kh_discharge_exponent``) works only with
+       that build: BARRIER ignores an unknown option without a warning.
 
 Advanced, for anything else:
 
@@ -630,8 +632,6 @@ Advanced, for anything else:
 
    * - Column
      - Meaning
-   * - ``hydrodynamics.manning_eta``, ``transport.salinity.beta``…
-     - Any key of ``config.yaml`` written with dots.
    * - ``along_channel.<column>.<option>``
      - Section parameters with every option: ``value``, ``scale`` (a number or
        ``[[km, factor], …]``), ``add``, ``points``, ``steps``
