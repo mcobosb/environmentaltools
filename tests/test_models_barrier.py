@@ -1061,3 +1061,56 @@ def test_cases_table_named_columns(tmp_path):
     assert cases["named"] == cases["advanced"]
     assert cases["named"]["config"]["run"]["end_date"] == "2008-06-01T00:00:00"
     assert cases["named"]["along_channel"]["kh"] == {"points": [[0.0, 70.0], [50.0, 250.0]], "coordinate": "km"}
+
+
+def test_observations_against_the_cases(base_case, tmp_path):
+    """Mode observations: a case equal to the observations has no error, the level without datum is compared
+    without its mean, the station takes the section of its x, y, and nothing is done again when nothing changed."""
+    ds = fake_output(n_time=24 * 6)
+    ds["xl_utm_x"] = ds["xr_utm_x"] = ("x", ds["x"].values)
+    ds["xl_utm_y"], ds["xr_utm_y"] = ("x", -50 + 0 * ds["x"].values), ("x", 50 + 0 * ds["x"].values)
+    ds = ds.drop_vars(["date", "km"]).transpose("time", "x")
+    ds[["xl_utm_x", "xr_utm_x", "xl_utm_y", "xr_utm_y"]] = ds[["xl_utm_x", "xr_utm_x", "xl_utm_y", "xr_utm_y"]] \
+        .expand_dims(time=ds["time"]).transpose("time", "x")
+    for name in ("good", "high"):
+        (tmp_path / "res" / name).mkdir(parents=True)
+        out = ds.copy()
+        if name == "high":
+            out["eta"], out["S"] = out["eta"] + 0.1, out["S"] + 1
+        out.to_netcdf(tmp_path / "res" / name / "sim.nc")
+        (tmp_path / "res" / name / "done.json").write_text("{}")
+    d = barrier.read_output(tmp_path / "res" / "good")
+    dates = pd.DatetimeIndex(d["date"].values)
+    obs = pd.DataFrame({"time": dates.strftime("%Y-%m-%d %H:%M:%S"),
+                        "Gauge": d["eta"].isel(x=8).values, "Sensor": d["eta"].isel(x=3).values + 5,
+                        "Buoy": d["S"].isel(x=5).values})
+    obs.to_csv(tmp_path / "obs.csv", index=False)
+    pd.DataFrame({"name": ["Gauge", "Sensor", "Buoy"], "variable": ["eta", "eta", "S"], "datum": ["NMMA", "none", ""],
+                  "km": [9.9, 7.0, 99.0], "x": [8000, np.nan, 5010], "y": [0, np.nan, 30]}) \
+        .to_csv(tmp_path / "stations.csv", index=False)
+    cfg = {"base_case": str(base_case), "cases": {"good": {}, "high": {}}, "results_dir": "res",
+           "postprocess_dir": "post", "observations": {"file": "obs.csv", "stations": "stations.csv",
+                                                       "start": "2008-05-02", "window_hours": 25}}
+    f = tmp_path / "barrier.yaml"
+    f.write_text(yaml.safe_dump(cfg))
+    summary = barrier.postprocess(barrier.load_project(f), mode="observations", verbose=False)
+    tables = pd.read_excel(tmp_path / "post" / "observations" / "observations.xlsx", sheet_name=None)
+    eta = tables["eta"].set_index(["output", "station"])
+    assert eta.loc[("good", "Gauge"), "section"] == 8 and eta.loc[("good", "Gauge"), "located_by"] == "x, y"
+    assert eta.loc[("good", "Sensor"), "section"] == 3 and eta.loc[("good", "Sensor"), "located_by"] == "km"
+    assert eta.loc[("good", "Gauge"), "rmse"] == pytest.approx(0, abs=1e-9)
+    assert eta.loc[("high", "Gauge"), "bias"] == pytest.approx(0.1)
+    assert pd.isna(eta.loc[("high", "Sensor"), "bias"])                     # no datum: no bias…
+    assert eta.loc[("high", "Sensor"), "rmse_oscillation"] == pytest.approx(0, abs=1e-9)   # …and the same tide
+    s = tables["S"].set_index("output")
+    assert s.loc["high", "bias_tidal_mean"] == pytest.approx(1) and s.loc["good", "rmse"] == pytest.approx(0, abs=1e-9)
+    assert {"good", "high"} <= set(summary.columns)
+    for name in ("good_eta.png", "good_S.png", "high_eta.png"):
+        assert (tmp_path / "post" / "observations" / name).exists()
+    t = (tmp_path / "post" / "observations" / "observations.xlsx").stat().st_mtime
+    barrier.postprocess(barrier.load_project(f), mode="observations", verbose=False)
+    assert (tmp_path / "post" / "observations" / "observations.xlsx").stat().st_mtime == t      # up to date
+    with pytest.raises(ValueError):
+        barrier.load_project({**cfg, "observations": {"file": "obs.csv"}})
+    with pytest.raises(ValueError):
+        barrier.load_project({**cfg, "observations": {**cfg["observations"], "period": 1}})

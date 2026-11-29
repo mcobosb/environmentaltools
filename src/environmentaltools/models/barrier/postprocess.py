@@ -192,7 +192,11 @@ def _is_up_to_date(out_dir, sources):
     return is_up_to_date(Path(out_dir) / TIMESERIES, sources)
 
 
-def postprocess(project, cases=None, force=False, verbose=True):
+#: Modes of the analysis: ``postprocess`` without a mode does every mode the project sets.
+MODES = ("observations",)
+
+
+def postprocess(project, cases=None, force=False, verbose=True, mode=None):
     """Postprocess the finished cases of a project that are new or were run again.
 
     A case is processed when its folder ``postprocess_dir/<case>/`` is older than its
@@ -204,11 +208,24 @@ def postprocess(project, cases=None, force=False, verbose=True):
         project (BarrierProject): Project configuration.
         cases (list[str] | None): Only these cases.
         force (bool): Process again every finished case.
+        mode (str | None): Only this mode: ``observations`` (the cases against the observations, section
+            ``observations``; see :func:`~environmentaltools.models.barrier.observation_comparison`, which ignores
+            ``cases``). ``None``: the series and comparisons of the section ``postprocess`` and, if the project has
+            the section ``observations``, the comparison with the observations.
 
     Returns:
         pd.DataFrame: One row per case: ``case``, ``status`` (done / up to date / no result) and,
-        with a reference, the RMSE of each variable.
+        with a reference, the RMSE of each variable; with ``mode='observations'``, the sheet ``summary`` of the
+        comparison with the observations.
     """
+    if mode not in (None, *MODES):
+        raise ValueError(f"postprocess: unknown mode '{mode}'; use one of {MODES}")
+    if mode == "observations":
+        from .observations import observation_comparison
+
+        if not project["observations"]:
+            raise ValueError("postprocess observations: the project has no section 'observations'")
+        return observation_comparison(project, force=force, verbose=verbose)
     s = project["postprocess"]
     points = load_points(project)
     watched = [_settings_file(project), project.path(s["points"]) if isinstance(s.get("points"), str) else None]
@@ -251,4 +268,8 @@ def postprocess(project, cases=None, force=False, verbose=True):
     if verbose and len(df):
         print(df.to_string(index=False))
         print(f"Results in {project.postprocess_dir}/<case>/")
+    if project["observations"]:
+        from .observations import observation_comparison
+
+        observation_comparison(project, force=force, verbose=verbose)
     return df

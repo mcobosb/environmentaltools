@@ -60,6 +60,8 @@ DEFAULTS = {
         "along_channel": {"variable": "S", "levels": [1, 5, 10, 20]},
         "legend_notes": {},
     },
+    "observations": None,
+    "external": {},
 }
 
 #: Keys of a case in the project file.
@@ -408,6 +410,22 @@ class BarrierProject:
             unknown = set(d["simulation"]) - SIMULATION_KEYS if isinstance(d["simulation"], dict) else {"?"}
             if unknown:
                 raise ValueError(f"simulation: unknown keys {sorted(unknown)}; use {sorted(SIMULATION_KEYS)}")
+        if d["observations"]:
+            from .observations import OBSERVATION_KEYS
+
+            obs = d["observations"]
+            unknown = set(obs) - OBSERVATION_KEYS if isinstance(obs, dict) else {"?"}
+            if unknown:
+                raise ValueError(f"observations: unknown keys {sorted(unknown)}; use {sorted(OBSERVATION_KEYS)}")
+            if not obs.get("file") or not obs.get("stations"):
+                raise ValueError("observations: needs 'file' (the observed series) and 'stations' (the stations)")
+            if not isinstance(obs.get("cases") or [], list):
+                raise ValueError("observations: 'cases' is a list of cases (or of outputs of 'external')")
+        if not isinstance(d["external"] or {}, dict):
+            raise ValueError("external: {name: NetCDF file or results folder} of other BARRIER outputs")
+        clash = set(d["external"] or {}) & set(d["variants"])
+        if clash:
+            raise ValueError(f"external: {sorted(clash)} are also cases of the list; give them another name")
         ref = d["postprocess"].get("reference") or {}
         if ref and not (("case" in ref) ^ ("file" in ref)):
             raise ValueError("postprocess: reference needs either 'case' (a case of the list) or 'file' (a NetCDF)")

@@ -8,6 +8,9 @@
 #                                                                              cases/cases_overview.xlsx
 #   python -m environmentaltools.models.barrier run barrier.yaml           3. THE RUNS: BARRIER in the cases without result
 #   python -m environmentaltools.models.barrier postprocess barrier.yaml   4. THE ANALYSIS: series, figures, comparison
+#                                                                              and, with 'observations', the cases against
+#                                                                              the observations ('postprocess barrier.yaml
+#                                                                              observations': only that)
 #   python -m environmentaltools.models.barrier all barrier.yaml           the four in a row
 #
 # As it comes, it models an idealised channel and runs with one 'all': the base case, the two example cases of
@@ -164,3 +167,24 @@ postprocess:
   window_hours: 25              # tidal mean (moving mean) of series and maps; null → raw output
   along_channel: {variable: S, levels: [1, 5, 10, 20]}   # variable in every section against time, contour lines
   legend_notes: {}              # extra lines for the legend sheet of the tables (e.g. the vertical datum)
+external: {}                    # other BARRIER outputs (a NetCDF or a results folder), by name, compared like a case
+                                # with the observations, e.g. {old_model: ../old_runs/calibration/}
+observations: null              # THE CASES AGAINST THE OBSERVATIONS (to calibrate): the stations are where there are
+                                # data, apart from the points above. Written in <postprocess_dir>/observations/:
+                                # observations.xlsx (sheet summary: the cases side by side) and a figure per case
+# observations:
+#   file: inputs/observations.csv   # (*) time (first column) and one column per station (m, psu…); empty: no data
+#   stations: inputs/stations.csv   # (*) one row per station: name (a column of file), variable (of the output: eta,
+#                                   #     S…), datum (none: a level without a known zero, compared without its mean),
+#                                   #     km (to the mouth) and/or x, y (coordinates of the model: the closest section,
+#                                   #     better than km), note
+#   start: null                     # comparison period, without the spin-up (null: the whole observations)
+#   end: null
+#   window_hours: 25                # tidal mean of the variables other than the level (does not depend on a shift
+#                                   # of the clock of the observations); null: only the instantaneous values
+#   min_coverage: 0.8               # fraction of observations a window needs to give a tidal mean
+#   cases: null                     # cases and outputs of 'external' compared; null: every case with a result and
+#                                   # every external output
+#   peak_separation_hours: 6.0      # level: shortest time between two high waters
+#   peak_match_hours: 6.5           # level: largest lag taken as the same peak
+#   high_low_prominence: 0.1        # level: smallest prominence of an observed high water (m)

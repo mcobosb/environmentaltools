@@ -5,7 +5,9 @@ Steps:
     base          the base case from the sections 'geometry', 'parameters' and 'simulation' (only what changed)
     prepare       create or update the cases of the list and the overview to review them
     run           run BARRIER in the cases without result (--case NAME for some, --again to repeat)
-    postprocess   series at points, figures and comparison of the new results (--again for all)
+    postprocess   series at points, figures and comparison of the new results (--again for all) and, with the
+                  section 'observations', the cases against the observations; 'postprocess barrier.yaml
+                  observations' does only that
     all           every step in a row (base only if the project has one of those sections)
 """
 
@@ -13,6 +15,7 @@ import argparse
 import sys
 
 from . import load_project, new_project, postprocess, prepare, prepare_base, run
+from .postprocess import MODES
 
 
 def main(argv=None):
@@ -20,10 +23,14 @@ def main(argv=None):
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("step", choices=["new", "base", "prepare", "run", "postprocess", "all"])
     parser.add_argument("project", help="project file (barrier.yaml); for 'new', the folder of the new project")
+    parser.add_argument("mode", nargs="?", choices=MODES,
+                        help="postprocess: only this mode (observations: the cases against the observations)")
     parser.add_argument("--case", action="append", help="only this case (can be repeated)")
     parser.add_argument("--again", action="store_true",
                         help="write the base case again (base), repeat finished cases (run) or all of them (postprocess)")
     args = parser.parse_args(argv)
+    if args.mode and args.step != "postprocess":
+        parser.error(f"'{args.mode}' is a mode of postprocess, not of {args.step}")
 
     if args.step == "new":
         try:
@@ -49,7 +56,7 @@ def main(argv=None):
         if len(log) and not log["ok"].all():
             sys.exit("Some case failed: see barrier_console.txt in its results folder")
     if args.step in ("postprocess", "all"):
-        postprocess(project, cases=args.case, force=args.again)
+        postprocess(project, cases=args.case, force=args.again, mode=args.mode)
 
 
 if __name__ == "__main__":

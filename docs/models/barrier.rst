@@ -821,9 +821,56 @@ cases already processed as they are. For each case it writes in ``postprocess/<c
    make sense (tide entering the whole channel, salinity between 0 and the sea
    value).
 
-**Anything else, from Python.** Comparing with measurements is done outside
-the workflow: :func:`extract_points` gives the model series at the gauges,
-ready to compare with the observed ones::
+**The cases against the observations (to calibrate).** The stations with data
+are not the points above: they are set apart, in the section ``observations``
+of block 4, with two files prepared in step 4:
+
+- the observations: a CSV with the time (UTC) in the first column and one
+  column per station (m, psu…), empty where there is no data;
+- the stations: one row per station with ``name`` (a column of the first file),
+  ``variable`` (of the output: ``eta``, ``S``…), ``datum`` (``none`` for a level
+  without a known zero, e.g. a pressure gauge), ``km`` and/or ``x``, ``y``
+  (coordinates of the model) and ``note``.
+
+.. code-block:: yaml
+
+   external: {old_model: ../old_runs/calibration/}   # other outputs, compared like a case
+   observations:
+     file: inputs/observations.csv
+     stations: inputs/stations.csv
+     start: 2008-08-01               # comparison period, without the spin-up
+     end: 2008-09-27
+     window_hours: 25                # tidal mean of the variables other than the level
+
+.. code-block:: bash
+
+   python -m environmentaltools.models.barrier postprocess my_estuary/barrier.yaml observations
+
+(``postprocess`` without ``observations`` also does it, after the series.) Each
+station takes the section of each output closest to its ``x, y`` (or to its
+``km``), and the model is interpolated to the instants of the observations.
+It writes in ``postprocess/observations/``:
+
+- ``observations.xlsx``: sheet ``summary`` with the main metrics of each station
+  and the cases side by side (and their mean over the stations), one sheet per
+  variable with every metric and the section used, and ``outputs``. Level:
+  bias and RMSE (only with a datum), RMSE of the oscillation, tidal range, high
+  and low water per cycle and peak lag. Other variables: bias, RMSE and
+  correlation, instantaneous and of the tidal mean;
+- ``<case>_<variable>.png``: observed and model at each station, with the
+  metrics in the title.
+
+It is done again, for every case, when the observations, the stations, the
+section ``observations`` or ``external``, or a result change. To calibrate:
+add a case to ``cases.xlsx``, then ``prepare``, ``run`` and
+``postprocess … observations``, and read the sheet ``summary``.
+
+:Check: the station is in the section you expect (columns ``km_section`` and
+   ``distance_m``), and the model at the boundary station repeats the observed
+   series.
+
+**Anything else, from Python.** :func:`extract_points` gives the model series
+at any point, ready for any other analysis::
 
     ds = barrier.read_output("results/reference")                 # folder or .nc
     points, series = barrier.extract_points(ds, {"Mouth": 0, "Gauge": 20}, ["eta", "S"])
