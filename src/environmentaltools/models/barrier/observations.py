@@ -32,6 +32,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from .postprocess import _source, available_outputs
 from .read import read_output
 
 FOLDER = "observations"
@@ -316,21 +317,12 @@ def _settings_file(project, out):
     """``observations_settings.json`` with the sections ``observations`` and ``external``, written only when they
     change (its date tells when)."""
     f = out / SETTINGS
-    text = json.dumps({"observations": project["observations"], "external": project["external"]}, sort_keys=True,
-                      indent=1, default=str)
+    text = json.dumps({"observations": project["observations"], "external": project["external"],
+                       "legend_notes": project["legend_notes"]}, sort_keys=True, indent=1, default=str)
     if not f.exists() or f.read_text(encoding="utf-8") != text:
         out.mkdir(parents=True, exist_ok=True)
         f.write_text(text, encoding="utf-8")
     return f
-
-
-def external_outputs(project):
-    """``{name: path}`` of the outputs of the section ``external`` (NetCDF files or result folders)."""
-    out = {name: project.path(f) for name, f in (project["external"] or {}).items()}
-    missing = {n: str(p) for n, p in out.items() if not p.exists()}
-    if missing:
-        raise FileNotFoundError(f"external: not found {missing} (paths relative to the project file)")
-    return out
 
 
 LEGEND = {
@@ -387,18 +379,8 @@ def observation_comparison(project, force=False, verbose=True):
     s = {**OBSERVATION_DEFAULTS, **project["observations"]}
     out = project.postprocess_dir / FOLDER
     obs_file, st_file = project.path(s["file"]), project.path(s["stations"])
-    outputs = {}
-    names = s["cases"] or project.case_names
-    externals = external_outputs(project)
-    for name in names:
-        if name in externals:
-            outputs[name] = externals[name]
-        elif (project.results_dir / name / "done.json").exists():
-            outputs[name] = project.results_dir / name
-    if not s["cases"]:
-        outputs.update(externals)
-    watched = [_settings_file(project, out), obs_file, st_file] + \
-              [p / "done.json" if p.is_dir() else p for p in outputs.values()]
+    outputs = available_outputs(project, s["cases"])
+    watched = [_settings_file(project, out), obs_file, st_file] + [_source(p) for p in outputs.values()]
     if not force and is_up_to_date(out / TABLE, watched):
         if verbose:
             print(f"observations: up to date ({out / TABLE})")
@@ -429,7 +411,7 @@ def observation_comparison(project, force=False, verbose=True):
         plt.close("all")
     tables = {v: pd.concat(t, ignore_index=True) for v, t in tables.items()}
     summary = summary_table(tables) if tables else pd.DataFrame()
-    notes = project["postprocess"].get("legend_notes") or {}
+    notes = project["legend_notes"] or {}
     write_tables(out / TABLE, {"summary": summary, **tables, "outputs": pd.DataFrame(runs)},
                  legend={"period": f"{start:%Y-%m-%d %H:%M} – {end:%Y-%m-%d %H:%M}",
                          "observations": f"{obs_file.name}; stations: {st_file.name}", **LEGEND, **notes})

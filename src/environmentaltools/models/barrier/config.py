@@ -16,9 +16,10 @@ postprocessing, so that the whole workflow runs from it (prepare → run → pos
         config: {hydrodynamics: {courant_number: 0.2}}
         along_channel: {nmann: {scale: 1.1}}
         files: {tides.csv: tides_2010.csv}
-    postprocess:
-      points: points.xlsx     # series at these points (columns name, km to the mouth)
-      reference: {case: reference}
+    extract:                  # series at these points (columns name, km to the mouth) and figures
+      points: points.xlsx
+    compare:                  # every case against this one
+      reference: reference
 
 See ``barrier_template.yaml`` in this folder for every option.
 """
@@ -47,19 +48,9 @@ DEFAULTS = {
     "work_dir": None,
     "cases_file": None,
     "variants": {},
-    "postprocess": {
-        "points": None,
-        "points_columns": {"name": "name", "km": "km"},
-        "variables": ["eta", "S"],
-        "forcings": True,
-        "reference": None,
-        "tolerances": None,
-        "stations_km": None,
-        "zoom_days": None,
-        "window_hours": 25,
-        "along_channel": {"variable": "S", "levels": [1, 5, 10, 20]},
-        "legend_notes": {},
-    },
+    "extract": None,
+    "compare": None,
+    "legend_notes": {},
     "observations": None,
     "external": {},
 }
@@ -426,11 +417,29 @@ class BarrierProject:
         clash = set(d["external"] or {}) & set(d["variants"])
         if clash:
             raise ValueError(f"external: {sorted(clash)} are also cases of the list; give them another name")
-        ref = d["postprocess"].get("reference") or {}
-        if ref and not (("case" in ref) ^ ("file" in ref)):
-            raise ValueError("postprocess: reference needs either 'case' (a case of the list) or 'file' (a NetCDF)")
-        if ref.get("case") and d["variants"] and ref["case"] not in d["variants"]:   # no cases yet: prepare writes them
-            raise ValueError(f"postprocess: reference case '{ref['case']}' is not in the list of cases")
+        if "postprocess" in d:
+            raise ValueError("postprocess: the section is now three (2026-11-29): 'extract' (points, points_columns, "
+                             "variables, forcings, window_hours, along_channel), 'compare' (reference: a case or an "
+                             "output of 'external', pairs, tolerances, stations_km, zoom_days, window_hours) and "
+                             "'observations'; 'legend_notes' goes alone. See barrier_template.yaml")
+        from .postprocess import COMPARE_KEYS, EXTRACT_KEYS
+
+        for name, keys in (("extract", EXTRACT_KEYS), ("compare", COMPARE_KEYS)):
+            section = d[name]
+            unknown = set(section) - keys if isinstance(section, dict) else ({"?"} if section else set())
+            if unknown:
+                raise ValueError(f"{name}: unknown keys {sorted(unknown)}; use {sorted(keys)}")
+        if d["compare"]:
+            c = d["compare"]
+            pairs = c.get("pairs") or []
+            if not c.get("reference") and not pairs:
+                raise ValueError("compare: needs 'reference' (every case against it) and/or 'pairs' ([[a, b], ...])")
+            if not all(isinstance(pr, (list, tuple)) and len(pr) == 2 for pr in pairs):
+                raise ValueError("compare: 'pairs' is a list of pairs [a, b] (a compared with b: a − b)")
+            known = set(d["variants"]) | set(d["external"] or {})
+            named = ({c["reference"]} if c.get("reference") else set()) | {n for pr in pairs for n in pr}
+            if d["variants"] and named - known:          # no cases yet: prepare writes them
+                raise ValueError(f"compare: {sorted(named - known)} are neither cases nor outputs of 'external'")
         return True
 
 

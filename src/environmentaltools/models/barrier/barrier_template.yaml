@@ -7,10 +7,10 @@
 #   python -m environmentaltools.models.barrier prepare barrier.yaml       2. THE CASES: one folder per case; review
 #                                                                              cases/cases_overview.xlsx
 #   python -m environmentaltools.models.barrier run barrier.yaml           3. THE RUNS: BARRIER in the cases without result
-#   python -m environmentaltools.models.barrier postprocess barrier.yaml   4. THE ANALYSIS: series, figures, comparison
-#                                                                              and, with 'observations', the cases against
-#                                                                              the observations ('postprocess barrier.yaml
-#                                                                              observations': only that)
+#   python -m environmentaltools.models.barrier postprocess barrier.yaml   4. THE ANALYSIS: extract (series at points),
+#                                                                              compare (pairs of runs), observations (the
+#                                                                              cases against them); one of them: add its
+#                                                                              name ('postprocess barrier.yaml compare')
 #   python -m environmentaltools.models.barrier all barrier.yaml           the four in a row
 #
 # As it comes, it models an idealised channel and runs with one 'all': the base case, the two example cases of
@@ -149,29 +149,39 @@ work_dir: null                  # true → BARRIER writes in the system temporar
 timeout_hours: null             # maximum run time per case
 
 
-# --- 4. THE ANALYSIS -------------------------------------------------------------------------------------------------
-postprocess_dir: postprocess    # one folder per case: timeseries.xlsx and figures
-postprocess:
-  points: {Mouth: 0, Middle: 10, Head: 19}   # series at these points: a file (xlsx/csv), a list of {name, km} or
-                                # {name: km}; km = distance to the mouth
-  points_columns: {name: name, km: km}   # column names in the points file
+# --- 4. THE ANALYSIS: three modes, each with its section (a mode without it is not done) -----------------------------
+postprocess_dir: postprocess    # one folder per mode: extract/, compare/, observations/
+external: {}                    # other BARRIER outputs (a NetCDF or a results folder), by name, used like a case in
+                                # the three modes, e.g. {old_model: ../old_runs/calibration/}
+legend_notes: {}                # extra lines for the legend sheet of the tables (e.g. the vertical datum)
+
+extract:                        # ANY VARIABLE AT ANY POINT → extract/<case>/: timeseries.xlsx (one sheet per variable,
+                                # the points used, the boundary forcings), timeseries_<variable>.png, along_channel_*.png
+  points: {Mouth: 0, Middle: 10, Head: 19}   # a file (xlsx/csv), {name: km}, {name: {section: 12}} or a list of
+                                # {name, km} / {name, section}; km = distance to the mouth (the closest section),
+                                # section = number of the section (0 = upstream boundary; it changes with the geometry)
+  # points_columns: {name: name, km: km, section: section}   # column names in the points file
   variables: [eta, S]           # variables of the series (any (time, x) variable of the output, e.g. A for the area or
                                 # W for the width between banks)
   forcings: true                # sheet 'forcings' in timeseries.xlsx: discharge at the upstream boundary and level
                                 # at the mouth, read from the output (they equal the imposed series)
-  reference: {case: base_case}  # compare every case with: {case: base_case} (a case of the list) or
-                                # {file: other_run.nc, name: label} (any BARRIER output, also processed); null: none
-  tolerances: null              # {variable: largest difference taken as 'equal'}; null → eta 0.005, Q 1, S 0.05, A 1
-  stations_km: null             # stations of the comparison figure (null → 4 from the mouth to 80 % of the channel)
-  zoom_days: null               # days shown in the water-level row of that figure (null → the first 4)
   window_hours: 25              # tidal mean (moving mean) of series and maps; null → raw output
   along_channel: {variable: S, levels: [1, 5, 10, 20]}   # variable in every section against time, contour lines
-  legend_notes: {}              # extra lines for the legend sheet of the tables (e.g. the vertical datum)
-external: {}                    # other BARRIER outputs (a NetCDF or a results folder), by name, compared like a case
-                                # with the observations, e.g. {old_model: ../old_runs/calibration/}
+  # cases: null                 # cases and outputs of 'external' extracted; null: all of them
+
+compare:                        # ANY PAIR OF RUNS → compare/<a>_vs_<b>.xlsx (differences a − b per variable and per
+                                # section) and .png (level and salinity at a few stations). The two can have different
+                                # sections (another geometry): b is interpolated in km to the sections of a
+  reference: base_case          # every case against this one (a case or an output of 'external'); null: none
+  # pairs: [[001_manning_x1.1, old_model]]   # other pairs [a, b], cases or outputs of 'external'
+  # tolerances: null            # {variable: largest difference taken as 'equal'}; null → eta 0.005, Q 1, S 0.05, A 1
+  # stations_km: null           # stations of the figure (null → 4 from the mouth to 80 % of the channel)
+  # zoom_days: null             # days shown in the water-level row of the figure (null → the first 4)
+  # window_hours: 25            # tidal mean of the salinity in the figure; null → raw output
+
 observations: null              # THE CASES AGAINST THE OBSERVATIONS (to calibrate): the stations are where there are
-                                # data, apart from the points above. Written in <postprocess_dir>/observations/:
-                                # observations.xlsx (sheet summary: the cases side by side) and a figure per case
+                                # data, apart from the points of 'extract' → observations/: observations.xlsx (sheet
+                                # summary: the cases side by side) and a figure per case and variable
 # observations:
 #   file: inputs/observations.csv   # (*) time (first column) and one column per station (m, psu…); empty: no data
 #   stations: inputs/stations.csv   # (*) one row per station: name (a column of file), variable (of the output: eta,

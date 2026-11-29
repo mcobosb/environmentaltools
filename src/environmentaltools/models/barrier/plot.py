@@ -138,13 +138,15 @@ def plot_comparison(ref, new, stations_km=(0, 25, 50, 85), zoom_days=None, label
                     window_hours=25, title=None, file_name=None):
     """Two runs at a few stations: water level over a few days and salinity (tidal mean) over the whole run.
 
-    The salinity row is left out when an output has no salinity (e.g. a calibration of levels).
+    Each run takes its own section closest to each station, so the two can have different sections (another
+    geometry); the time axis counts the days since the first common date. The salinity row is left out when an
+    output has no salinity (e.g. a calibration of levels).
 
     Args:
         ref (xr.Dataset): Reference output.
         new (xr.Dataset): Output compared with it.
         stations_km (list[float]): Distances to the mouth of the stations (one column each).
-        zoom_days (tuple[float, float] | None): Days since the start shown in the level row
+        zoom_days (tuple[float, float] | None): Days since the first common date shown in the level row
             (default: the first four days).
         labels (tuple[str, str]): Legend of ``ref`` and ``new``.
         window_hours (float | None): Window of the tidal mean of the salinity; ``None`` draws the raw output.
@@ -154,26 +156,32 @@ def plot_comparison(ref, new, stations_km=(0, 25, 50, 85), zoom_days=None, label
     Returns:
         matplotlib.figure.Figure: The figure.
     """
-    n = min(ref.sizes["time"], new.sizes["time"])
-    idx = nearest_sections(ref, stations_km)
-    days = (ref["time"].values[:n] - ref["time"].values[0]) / 86400.0
-    zoom_days = zoom_days or (days[0], min(days[0] + 4, days[-1]))
-    zoom = (days >= zoom_days[0]) & (days <= zoom_days[1])
-    step = time_step_hours(ref)
-    start = pd.Timestamp(ref["date"].values[0])
+    def dates(ds):
+        if "date" in ds.coords:
+            return pd.DatetimeIndex(ds["date"].values)
+        return pd.Timestamp("2000-01-01") + pd.to_timedelta(ds["time"].values, unit="s")
+
+    start = max(dates(ref)[0], dates(new)[0])
+    end = min(dates(ref)[-1], dates(new)[-1])
+    last = (end - start) / pd.Timedelta("1D")
+    zoom_days = zoom_days or (0, min(4, last))
     salinity = "S" in ref and "S" in new
-    fig, axes = plt.subplots(2 if salinity else 1, len(idx), figsize=(4 * len(idx), 7.5 if salinity else 4),
-                             sharey="row", squeeze=False)
-    for col, i in enumerate(idx):
-        for ds, color, ls, name in ((ref, REF_COLOR, "-", labels[0]), (new, NEW_COLOR, "--", labels[1])):
-            eta = ds["eta"].isel(x=i, time=slice(0, n)).values
-            axes[0, col].plot(days[zoom], eta[zoom], color=color, lw=2, ls=ls, label=name)
+    fig, axes = plt.subplots(2 if salinity else 1, len(stations_km), figsize=(4 * len(stations_km),
+                             7.5 if salinity else 4), sharey="row", squeeze=False)
+    for ds, color, ls, name in ((ref, REF_COLOR, "-", labels[0]), (new, NEW_COLOR, "--", labels[1])):
+        d = dates(ds)
+        days = ((d - start) / pd.Timedelta("1D")).to_numpy()
+        keep = (days >= 0) & (days <= last)
+        zoom = keep & (days >= zoom_days[0]) & (days <= zoom_days[1])
+        for col, i in enumerate(nearest_sections(ds, stations_km)):
+            axes[0, col].plot(days[zoom], ds["eta"].isel(x=i).values[zoom], color=color, lw=2, ls=ls, label=name)
             if salinity:
-                sal = ds["S"].isel(x=i, time=slice(0, n)).values
+                sal = ds["S"].isel(x=i).values
                 if window_hours:
-                    sal = tidal_mean(sal, window_hours, step)
-                axes[1, col].plot(days, sal, color=color, lw=2, ls=ls, label=name)
-        axes[0, col].set_title(f"km {ref['km'].values[i]:.0f} from the mouth", color=INK, fontsize=11)
+                    sal = tidal_mean(sal, window_hours, time_step_hours(ds))
+                axes[1, col].plot(days[keep], sal[keep], color=color, lw=2, ls=ls, label=name)
+    for col, k in enumerate(stations_km):
+        axes[0, col].set_title(f"km {k:g} from the mouth", color=INK, fontsize=11)
         axes[0, col].set_xlim(*zoom_days)
         for ax in axes[:, col]:
             _style(ax)

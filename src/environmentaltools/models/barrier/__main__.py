@@ -5,9 +5,9 @@ Steps:
     base          the base case from the sections 'geometry', 'parameters' and 'simulation' (only what changed)
     prepare       create or update the cases of the list and the overview to review them
     run           run BARRIER in the cases without result (--case NAME for some, --again to repeat)
-    postprocess   series at points, figures and comparison of the new results (--again for all) and, with the
-                  section 'observations', the cases against the observations; 'postprocess barrier.yaml
-                  observations' does only that
+    postprocess   the analysis of the new results (--again for all), in three modes, each with its section of
+                  block 4: extract (series at points), compare (pairs of runs) and observations (the cases against
+                  them); 'postprocess barrier.yaml <mode>' does only that one
     all           every step in a row (base only if the project has one of those sections)
 """
 
@@ -24,7 +24,7 @@ def main(argv=None):
     parser.add_argument("step", choices=["new", "base", "prepare", "run", "postprocess", "all"])
     parser.add_argument("project", help="project file (barrier.yaml); for 'new', the folder of the new project")
     parser.add_argument("mode", nargs="?", choices=MODES,
-                        help="postprocess: only this mode (observations: the cases against the observations)")
+                        help="postprocess: only this mode (extract, compare or observations)")
     parser.add_argument("--case", action="append", help="only this case (can be repeated)")
     parser.add_argument("--again", action="store_true",
                         help="write the base case again (base), repeat finished cases (run) or all of them (postprocess)")

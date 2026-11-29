@@ -33,8 +33,8 @@ project_file.write_text(yaml.safe_dump({
     "base_case": "base_case",
     "cases": {"reference": {},
               "rough": {"along_channel": {"nmann": {"scale": 1.2}}}},
-    "postprocess": {"points": {"Mouth": 0, "Middle": 10, "Head": 19},
-                    "reference": {"case": "reference"}},
+    "extract": {"points": {"Mouth": 0, "Middle": 10, "Head": 19}},
+    "compare": {"reference": "reference"},
 }, sort_keys=False))
 
 project = barrier.load_project(project_file)

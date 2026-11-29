@@ -109,7 +109,7 @@ The steps at a glance
    * - 11
      - `Step 11. Analyse the results`_
      - block 4 of ``barrier.yaml``; ``postprocess``
-     - ``timeseries.xlsx`` and figures
+     - ``extract/``, ``compare/``, ``observations/``
    * - 12
      - `Step 12. Change something and run again`_
      - the same steps, or ``all``
@@ -142,10 +142,11 @@ Every command of the steps is ``python -m environmentaltools.models.barrier
      - ``--case``: only that case (repeat it for several:
        ``--case 001_a --case 002_b``). ``--again``: run also the cases that
        already have a result.
-   * - ``postprocess barrier.yaml``
-     - ``--case NAME``, ``--again``
-     - ``--case``: only that case (repeatable). ``--again``: process again
-       the cases already up to date.
+   * - ``postprocess barrier.yaml [mode]``
+     - ``extract``, ``compare`` or ``observations``; ``--case NAME``, ``--again``
+     - ``mode``: only that mode (without it, every mode with its section).
+       ``--case``: only that case, or the pairs with it (repeatable; not for
+       ``observations``). ``--again``: process again what is up to date.
    * - ``all barrier.yaml``
      - ``--case NAME``, ``--again``
      - The four steps in a row; ``--case`` and ``--again`` apply to ``run``
@@ -234,19 +235,19 @@ Step 3. Check the installation with the idealised channel
   every section × 1.1).
 - ``all`` writes the base case (``base_case/``, ``base_report/``), prepares
   the cases (``cases/``), runs them (``results/``) and analyses them
-  (``postprocess/``), comparing ``001_manning_x1.1`` with ``base_case``. A few
-  seconds.
+  (``postprocess/``: series at three points in ``extract/`` and
+  ``001_manning_x1.1`` against ``base_case`` in ``compare/``). A few seconds.
 
 :Check: the screen ends with both cases ``done`` and the differences of
    ``001_manning_x1.1`` with the reference (RMSE of 2 cm in level and 0.28 psu in
    salinity), and:
 
-   - ``postprocess/base_case/timeseries_eta.png``: a tide of ±1.00 m at the
+   - ``postprocess/extract/base_case/timeseries_eta.png``: a tide of ±1.00 m at the
      mouth that grows slightly upstream (−1.10 to +1.21 m at km 19);
-   - ``postprocess/base_case/along_channel_S.png``: the salt enters and settles
+   - ``postprocess/extract/base_case/along_channel_S.png``: the salt enters and settles
      in about 5 days; at the end the tidal-mean salinity is above 1 psu up to
      km 14 and above 10 psu up to km 7.5;
-   - ``postprocess/001_manning_x1.1/vs_base_case.png``: both cases almost on top of
+   - ``postprocess/compare/001_manning_x1.1_vs_base_case.png``: both cases almost on top of
      each other, in level over the first days and in tidal-mean salinity at
      four stations.
 
@@ -779,30 +780,43 @@ Step 11. Analyse the results
 ----------------------------
 
 :You need: the results of step 10.
-:You get: ``postprocess/<case>/``: ``timeseries.xlsx`` and figures; with a
-   reference case, the comparison with it.
+:You get: ``postprocess/<mode>/``: one folder per mode of block 4.
 
-First set block 4 of ``barrier.yaml``:
+Block 4 has three modes, each with its section in ``barrier.yaml`` (a mode
+without its section is not done) and its folder in ``postprocess/``:
+
+- ``extract``: any variable at any point → ``extract/<case>/``;
+- ``compare``: pairs of runs → ``compare/<a>_vs_<b>.xlsx`` and ``.png``;
+- ``observations``: the cases against measurements, to calibrate →
+  ``observations/``.
+
+``external`` names other BARRIER outputs (a NetCDF or a results folder, e.g. a
+model of an earlier task), used like a case in the three modes.
 
 .. code-block:: yaml
 
-   postprocess:
-     points: inputs/gauges.xlsx      # or {Mouth: 0, Gauge: 20} (name: km to the mouth)
-     points_columns: {name: name, km: km}
+   external: {old_model: ../old_runs/calibration/}
+   extract:
+     points: inputs/gauges.xlsx      # or {Mouth: 0, Gauge: 20} (km to the mouth) or {S12: {section: 12}}
      variables: [eta, S]             # any (time, x) variable of the output (Annex B)
-     reference: {case: reference}    # compare every case with this one (as it comes; null: no comparison)
      window_hours: 25                # tidal mean of series and maps
      along_channel: {variable: S, levels: [1, 5, 10, 20]}
+   compare:
+     reference: base_case            # every case against this one
+     pairs: [[001_rough, old_model]] # and these pairs [a, b] (a − b)
 
 .. code-block:: bash
 
-   python -m environmentaltools.models.barrier postprocess my_estuary/barrier.yaml
+   python -m environmentaltools.models.barrier postprocess my_estuary/barrier.yaml            # the three
+   python -m environmentaltools.models.barrier postprocess my_estuary/barrier.yaml compare    # only one
 
-The step ``postprocess`` (:func:`postprocess`) processes the new results only,
-and all of them again when block 4 or the points file change (it keeps the
-block it used in ``postprocess/postprocess_settings.json``) or with
-``--again``. Other changes of ``barrier.yaml``, such as a new case, leave the
-cases already processed as they are. For each case it writes in ``postprocess/<case>/``:
+The step ``postprocess`` (:func:`postprocess`) processes the new results only;
+a mode is done again for every case when its section changes (it keeps the
+section it used in ``<mode>/<mode>_settings.json``) or with ``--again``. Other
+changes of ``barrier.yaml``, such as a new case, leave the cases already
+processed as they are.
+
+**Extract** writes in ``extract/<case>/``:
 
 - ``timeseries.xlsx``: one sheet per variable (one column per point, named
   ``"<name> (km <km of the section used>)"``), the sheet ``points`` (section
@@ -811,11 +825,18 @@ cases already processed as they are. For each case it writes in ``postprocess/<c
 - ``timeseries_<variable>.png``: raw series and tidal mean at each point;
 - ``along_channel_<variable>.png``: the variable in every section against
   time, with contour lines (the tidal-mean window leaves the first and last
-  12 h empty);
-- with a ``reference``: ``vs_<reference>.xlsx`` (RMSE and maximum difference
-  per variable and per section; ``tolerances`` sets what counts as equal) and
-  ``vs_<reference>.png`` (level over the first days and tidal-mean salinity at
-  four stations, both cases).
+  12 h empty).
+
+A point is given by its km (the closest section) or by its section number
+(``0`` = upstream boundary; a section number changes with the geometry).
+
+**Compare** writes, for each pair ``[a, b]``, ``compare/<a>_vs_<b>.xlsx``
+(RMSE and maximum difference of ``a − b`` per variable and per section, over
+the dates of both; ``tolerances`` sets what counts as equal) and ``.png``
+(level over the first days and tidal-mean salinity at four stations). The two
+runs can have different sections (another geometry): ``b`` is then
+interpolated in km to the sections of ``a`` (column ``sections`` of the
+summary).
 
 :Check: the forcings sheet reproduces the series of step 7, and the figures
    make sense (tide entering the whole channel, salinity between 0 and the sea
@@ -846,7 +867,7 @@ of block 4, with two files prepared in step 4:
 
    python -m environmentaltools.models.barrier postprocess my_estuary/barrier.yaml observations
 
-(``postprocess`` without ``observations`` also does it, after the series.) Each
+(``postprocess`` without a mode also does it, after the other two.) Each
 station takes the section of each output closest to its ``x, y`` (or to its
 ``km``), and the model is interpolated to the instants of the observations.
 It writes in ``postprocess/observations/``:
@@ -918,8 +939,9 @@ same steps again (or ``all``, which runs the four in a row):
      - that case
    * - a new row
      - the new case only
-   * - block 4 (points, variables, reference) or the points file
-     - the postprocessing of every case, without running them
+   * - a section of block 4 (``extract``, ``compare``, ``observations``) or
+       its files
+     - that mode for every case, without running them
 
 ``prepare`` prints why a case is created again. Cases removed from the table
 are reported, and their folders kept until you delete them. ``base --again``,
@@ -1108,11 +1130,10 @@ Annex C. Key parameters and calibration
 
 **Calibration with the workflow.** Each trial is a row of the cases table, e.g.
 ``along_channel.nmann.scale = 1.1`` or a ``kh`` profile by stretches with
-``coordinate = km``. With ``postprocess.reference`` every case is compared with
+``coordinate = km``. With ``compare: reference`` every case is compared with
 a reference run (:func:`compare`: RMSE and maximum difference per variable and
-per section). Comparing with **measurements** is done outside the workflow,
-with :func:`extract_points` (step 11) and, for the subtidal signal,
-:func:`tidal_mean`.
+per section), and with ``observations`` with the **measurements** (step 11:
+the sheet ``summary`` puts the cases side by side).
 
 A usual order: first levels (``nmann``, ``Sf``) without salinity
 (``transport.salinity.enabled: false`` is faster), then salinity (``kh``,
@@ -1254,9 +1275,10 @@ the head with a slight amplification (−1.06 to +1.16 m at km 10), the salinity
 between 0 and 36 psu, and the rougher case differs from the reference by up to
 8 cm in level (RMSE 4 cm) and 0.75 psu in salinity (RMSE)::
 
-        case status  rmse_eta     rmse_Q   rmse_S     rmse_A
-   reference   done       NaN        NaN      NaN        NaN
-       rough   done  0.041741  31.452627  0.74603  12.522442
+      mode              output status  rmse_eta     rmse_Q   rmse_S     rmse_A
+   extract           reference   done       NaN        NaN      NaN        NaN
+   extract               rough   done       NaN        NaN      NaN        NaN
+   compare  rough vs reference   done  0.041741  31.452627  0.74603  12.522442
 
 **Validation of the module.** The tests (``tests/test_models_barrier.py``) do
 not need BARRIER: they check the CSV round trip, the profiles of section

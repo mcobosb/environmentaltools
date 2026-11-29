@@ -28,8 +28,8 @@ cases (``cases_file``, Excel: one row per case, one column per change of the bas
     project = barrier.load_project("barrier.yaml")
     barrier.prepare(project)       # create/update the cases + overview to review them
     barrier.run(project)           # run the cases without result (resumable)
-    barrier.postprocess(project)   # series at points, figures, comparison with a reference and with the
-                                   # observations (section 'observations')
+    barrier.postprocess(project)   # the analysis: extract (series at points), compare (pairs of runs),
+                                   # observations (the cases against them)
 
 or, without writing code::
 
@@ -59,7 +59,8 @@ from .read import (COMPARE_TOLERANCES, bank_width, compare, distance_to_mouth, e
                    nearest_sections, read_output, read_project, tidal_mean, time_step_hours)
 from .plot import (plot_along_channel, plot_boundaries, plot_comparison, plot_point_series,
                    plot_section_parameters)
-from .postprocess import boundary_forcings, load_points, postprocess, postprocess_output
+from .postprocess import (available_outputs, boundary_forcings, compare_outputs, compare_pairs, comparison_pairs,
+                          external_outputs, extract, extract_output, load_points, postprocess)
 from .observations import (compare_with_observations, observation_comparison, plot_observations, read_observations,
                            station_sections)
 
@@ -78,7 +79,8 @@ __all__ = [
     "COMPARE_TOLERANCES", "read_output", "bank_width", "latest_output", "distance_to_mouth", "time_step_hours", "tidal_mean",
     "nearest_sections", "extract_points", "compare", "read_project",
     "plot_point_series", "plot_along_channel", "plot_comparison", "plot_section_parameters", "plot_boundaries",
-    "load_points", "postprocess", "postprocess_output", "boundary_forcings",
+    "load_points", "postprocess", "extract", "extract_output", "compare_pairs", "comparison_pairs",
+    "compare_outputs", "external_outputs", "available_outputs", "boundary_forcings",
     "read_observations", "station_sections", "compare_with_observations", "plot_observations",
     "observation_comparison",
 ]

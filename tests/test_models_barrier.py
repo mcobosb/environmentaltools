@@ -313,8 +313,8 @@ def test_workflow_prepare_run_postprocess(base_case, tmp_path, monkeypatch):
            "postprocess_dir": "post", "work_dir": True,
            "executable": [str(tmp_path / "missing_barrier"), str(exe)],       # the first that exists is used
            "cases": {"ref": {}, "rough": {"along_channel": {"nmann": {"scale": 2}}}},
-           "postprocess": {"points": "points.xlsx", "points_columns": {"name": "punto", "km": "dist"},
-                           "reference": {"case": "ref"}, "stations_km": [0, 5]}}
+           "extract": {"points": "points.xlsx", "points_columns": {"name": "punto", "km": "dist"}},
+           "compare": {"reference": "ref", "stations_km": [0, 5]}}
     f = tmp_path / "barrier.yaml"
     f.write_text(yaml.safe_dump(cfg))
 
@@ -323,11 +323,12 @@ def test_workflow_prepare_run_postprocess(base_case, tmp_path, monkeypatch):
     for case in ("ref", "rough"):
         assert (tmp_path / "cases" / case / "section_parameters.png").exists()
         assert (tmp_path / "results" / case / "done.json").exists()
-        assert (tmp_path / "post" / case / "timeseries.xlsx").exists()
-        assert (tmp_path / "post" / case / "along_channel_S.png").exists()
-    assert (tmp_path / "post" / "rough" / "vs_ref.xlsx").exists()
-    assert not (tmp_path / "post" / "ref" / "vs_ref.xlsx").exists()   # no comparison of the reference with itself
-    series = pd.read_excel(tmp_path / "post" / "rough" / "timeseries.xlsx", sheet_name=None)
+        assert (tmp_path / "post" / "extract" / case / "timeseries.xlsx").exists()
+        assert (tmp_path / "post" / "extract" / case / "along_channel_S.png").exists()
+    assert (tmp_path / "post" / "compare" / "rough_vs_ref.xlsx").exists()
+    assert (tmp_path / "post" / "compare" / "rough_vs_ref.png").exists()
+    assert not (tmp_path / "post" / "compare" / "ref_vs_ref.xlsx").exists()   # not the reference with itself
+    series = pd.read_excel(tmp_path / "post" / "extract" / "rough" / "timeseries.xlsx", sheet_name=None)
     assert {"eta", "S", "forcings", "points", "legend"} <= set(series)
     assert list(series["forcings"].columns) == ["date", "Q_upstream", "eta_mouth"]
     assert list(series["S"].columns) == ["date", "Mouth (km 0)", "Up (km 9)"]
@@ -349,9 +350,9 @@ def test_workflow_prepare_run_postprocess(base_case, tmp_path, monkeypatch):
     assert status["rough"] == "updated" and status["ref"] == "kept"
     assert not (tmp_path / "results" / "rough" / "done.json").exists()
     assert list(barrier.run(project, verbose=False)["case"]) == ["rough"]
-    post = barrier.postprocess(project, verbose=False).set_index("case")["status"]
-    assert post["rough"] == "done"
-    assert post["ref"] == "up to date"          # the project file changed, its postprocess section did not
+    post = barrier.postprocess(project, verbose=False).set_index("output")["status"]
+    assert post["rough"] == "done" and post["rough vs ref"] == "done"
+    assert post["ref"] == "up to date"          # the project file changed, its block 4 did not
 
     # a new case: only that one is postprocessed
     time.sleep(0.05)
@@ -360,28 +361,56 @@ def test_workflow_prepare_run_postprocess(base_case, tmp_path, monkeypatch):
     project = barrier.load_project(f)
     barrier.prepare(project, verbose=False)
     barrier.run(project, verbose=False)
-    post = barrier.postprocess(project, verbose=False).set_index("case")["status"]
-    assert post.to_dict() == {"ref": "up to date", "rough": "up to date", "smooth": "done"}
+    post = barrier.postprocess(project, verbose=False).set_index("output")["status"]
+    assert post.to_dict() == {"ref": "up to date", "rough": "up to date", "smooth": "done",
+                              "rough vs ref": "up to date", "smooth vs ref": "done"}
 
-    # a change of the postprocess section: every case again
+    # a change of the section compare: every pair again, the extraction stays
     time.sleep(0.05)
-    cfg["postprocess"]["stations_km"] = [0, 4]
+    cfg["compare"]["stations_km"] = [0, 4]
     f.write_text(yaml.safe_dump(cfg))
-    post = barrier.postprocess(barrier.load_project(f), verbose=False)
-    assert set(post["status"]) == {"done"}
+    post = barrier.postprocess(barrier.load_project(f), verbose=False).set_index("output")["status"]
+    assert set(post[["rough vs ref", "smooth vs ref"]]) == {"done"}
+    assert set(post[["ref", "rough", "smooth"]]) == {"up to date"}
+    # one mode alone, and its pairs of one case
+    post = barrier.postprocess(barrier.load_project(f), cases=["rough"], force=True, mode="compare", verbose=False)
+    assert list(post["output"]) == ["rough vs ref"] and list(post["status"]) == ["done"]
 
 
-def test_project_reference_file_and_validation(base_case, tmp_path):
+def test_external_outputs_pairs_and_validation(base_case, tmp_path):
+    """External outputs are used like a case; points by km or by section; a pair with another geometry; errors."""
     fake_output().drop_vars(["date", "km"]).to_netcdf(tmp_path / "other.nc")
+    fake_output(n_x=21).drop_vars(["date", "km"]).to_netcdf(tmp_path / "fine.nc")      # other sections
     project = barrier.load_project({"base_case": str(base_case), "cases": {"a": {}},
                                     "postprocess_dir": str(tmp_path / "post"), "results_dir": str(tmp_path / "res"),
-                                    "postprocess": {"points": {"Mouth": 0},
-                                                    "reference": {"file": str(tmp_path / "other.nc"), "name": "old"}}})
-    out = barrier.postprocess(project, verbose=False).set_index("case")["status"]
-    assert out["old"] == "done (reference)" and out["a"] == "no result"
-    assert (tmp_path / "post" / "old" / "timeseries_eta.png").exists()
-    with pytest.raises(ValueError):
-        barrier.load_project({"base_case": "b", "cases": {"a": {}}, "postprocess": {"reference": {"case": "zz"}}})
+                                    "external": {"old": str(tmp_path / "other.nc"), "fine": str(tmp_path / "fine.nc")},
+                                    "extract": {"points": {"Mouth": 0, "S3": {"section": 3}}},
+                                    "compare": {"pairs": [["fine", "old"], ["a", "old"]]}})
+    out = barrier.postprocess(project, verbose=False).set_index("output")["status"]
+    assert out["old"] == "done" and out["a"] == "no result" and out["a vs old"] == "no result"
+    assert out["fine vs old"] == "done"
+    points = pd.read_excel(tmp_path / "post" / "extract" / "old" / "timeseries.xlsx", sheet_name="points")
+    assert points.set_index("name").loc["S3", "section"] == 3 and points.set_index("name").loc["S3", "km_section"] == 7
+    summary = pd.read_excel(tmp_path / "post" / "compare" / "fine_vs_old.xlsx", sheet_name="summary")
+    assert set(summary["sections"]) == {"interpolated in km"}
+    assert summary.set_index("variable").loc["S", "rmse"] == pytest.approx(0, abs=1e-9)   # linear in x: exact
+    with pytest.raises(ValueError, match="neither cases nor"):
+        barrier.load_project({"base_case": "b", "cases": {"a": {}}, "compare": {"reference": "zz"}})
+    with pytest.raises(ValueError, match="now three"):
+        barrier.load_project({"base_case": "b", "cases": {"a": {}}, "postprocess": {"points": {"M": 0}}})
+    with pytest.raises(ValueError, match="unknown keys"):
+        barrier.load_project({"base_case": "b", "cases": {"a": {}}, "extract": {"pionts": {"M": 0}}})
+
+
+def test_compare_matches_dates_and_sections():
+    """compare: the common dates of two runs that start at different times, and another geometry interpolated."""
+    ds = fake_output(n_time=48)
+    late = fake_output(n_time=48).isel(time=slice(10, None))
+    summary, _ = barrier.compare(ds, late)
+    assert summary["steps"].iloc[0] == 38 and summary.set_index("variable").loc["eta", "rmse"] == 0
+    fine = fake_output(n_time=48, n_x=21)
+    summary, sections = barrier.compare(ds, fine)
+    assert len(sections) == 21 and set(summary["sections"]) == {"interpolated in km"}
 
 
 def test_cases_table(base_case, tmp_path):
@@ -999,11 +1028,11 @@ def test_project_from_scratch(tmp_path, monkeypatch):
         "geometry": {"type": "prismatic", "length": 10000, "dx": 1000, "bottom_width": 100, "bed": -5,
                      "top_level": 2},
         "simulation": {"start": "2008-05-01", "end": "2008-05-03", "tide": {"amplitude": 1.0}, "discharge": 50},
-        "cases": {"ref": {}}}))
+        "cases": {"ref": {}}, "extract": {"points": {"Mouth": 0}}}))
     main(["all", str(f)])
     assert barrier.check_config(barrier.read_config(tmp_path / "cases" / "ref")) == []
     assert (tmp_path / "results" / "ref" / "done.json").exists()
-    assert (tmp_path / "postprocess" / "ref" / "timeseries.xlsx").exists()
+    assert (tmp_path / "postprocess" / "extract" / "ref" / "timeseries.xlsx").exists()
     assert sorted(p.name for p in (tmp_path / "base_report").iterdir() if p.suffix == ".json") == [
         "geometry_signature.json", "parameters_signature.json", "simulation_signature.json"]
 
@@ -1026,15 +1055,15 @@ def test_new_project_runs_as_it_comes(tmp_path, monkeypatch, capsys):
 
     project = barrier.load_project(f)
     assert project.case_names == ["base_case", "001_manning_x1.1"]
-    assert project["postprocess"]["reference"] == {"case": "base_case"}
+    assert project["compare"]["reference"] == "base_case"
 
     monkeypatch.setenv("BARRIER_EXE", str(fake_barrier(tmp_path)))
     main(["all", str(f)])
     assert barrier.check_config(barrier.read_config(folder / "base_case")) == []
     for case in project.case_names:
         assert (folder / "results" / case / "done.json").exists()
-        assert (folder / "postprocess" / case / "timeseries.xlsx").exists()
-    assert (folder / "postprocess" / "001_manning_x1.1" / "vs_base_case.xlsx").exists()
+        assert (folder / "postprocess" / "extract" / case / "timeseries.xlsx").exists()
+    assert (folder / "postprocess" / "compare" / "001_manning_x1.1_vs_base_case.xlsx").exists()
 
 
 def test_cases_table_named_columns(tmp_path):
@@ -1093,8 +1122,10 @@ def test_observations_against_the_cases(base_case, tmp_path):
                                                        "start": "2008-05-02", "window_hours": 25}}
     f = tmp_path / "barrier.yaml"
     f.write_text(yaml.safe_dump(cfg))
-    summary = barrier.postprocess(barrier.load_project(f), mode="observations", verbose=False)
+    status = barrier.postprocess(barrier.load_project(f), mode="observations", verbose=False)
+    assert list(status["status"]) == ["done"]
     tables = pd.read_excel(tmp_path / "post" / "observations" / "observations.xlsx", sheet_name=None)
+    summary = tables["summary"]
     eta = tables["eta"].set_index(["output", "station"])
     assert eta.loc[("good", "Gauge"), "section"] == 8 and eta.loc[("good", "Gauge"), "located_by"] == "x, y"
     assert eta.loc[("good", "Sensor"), "section"] == 3 and eta.loc[("good", "Sensor"), "located_by"] == "km"
