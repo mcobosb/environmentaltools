@@ -422,13 +422,27 @@ class BarrierProject:
                              "variables, forcings, window_hours, along_channel), 'compare' (reference: a case or an "
                              "output of 'external', pairs, tolerances, stations_km, zoom_days, window_hours) and "
                              "'observations'; 'legend_notes' goes alone. See barrier_template.yaml")
-        from .postprocess import COMPARE_KEYS, EXTRACT_KEYS
+        from .postprocess import COMPARE_KEYS, EXTRACT_FORMATS, EXTRACT_KEYS
 
-        for name, keys in (("extract", EXTRACT_KEYS), ("compare", COMPARE_KEYS)):
-            section = d[name]
-            unknown = set(section) - keys if isinstance(section, dict) else ({"?"} if section else set())
-            if unknown:
-                raise ValueError(f"{name}: unknown keys {sorted(unknown)}; use {sorted(keys)}")
+        section = d["compare"]
+        unknown = set(section) - COMPARE_KEYS if isinstance(section, dict) else ({"?"} if section else set())
+        if unknown:
+            raise ValueError(f"compare: unknown keys {sorted(unknown)}; use {sorted(COMPARE_KEYS)}")
+        e = d["extract"]
+        if e and not isinstance(e, dict):
+            raise ValueError("extract: the options of one extraction, or {name: options} for several")
+        if e:
+            named = not (set(e) & EXTRACT_KEYS)        # one extraction: its options; several: {name: options}
+            for name, opts in (e.items() if named else [(None, e)]):
+                where = f"extract: {name}" if name else "extract"
+                if not isinstance(opts, dict):
+                    raise ValueError(f"{where}: the options of an extraction ({sorted(EXTRACT_KEYS)})")
+                unknown = set(opts) - EXTRACT_KEYS
+                if unknown:
+                    hint = " (several extractions: each one under its name)" if not named else ""
+                    raise ValueError(f"{where}: unknown keys {sorted(unknown)}; use {sorted(EXTRACT_KEYS)}{hint}")
+                if opts.get("format", "xlsx") not in EXTRACT_FORMATS:
+                    raise ValueError(f"{where}: format is one of {EXTRACT_FORMATS}")
         if d["compare"]:
             c = d["compare"]
             pairs = c.get("pairs") or []

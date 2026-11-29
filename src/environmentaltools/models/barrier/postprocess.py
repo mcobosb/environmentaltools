@@ -7,7 +7,9 @@ runs, by name) are used like a case in the three.
 - ``extract`` (any variable at any point): ``extract/<output>/`` gets ``timeseries.xlsx`` (one sheet per variable,
   one column per point; the points used; the boundary forcings), ``timeseries_<variable>.png`` (raw series and tidal
   mean) and ``along_channel_<variable>.png`` (the variable in every section against time). The points are given by
-  their km (distance to the mouth: the closest section) or by their section.
+  their km (distance to the mouth: the closest section) or by their section, or ``all`` (every section); with
+  ``format: csv``, one CSV per variable instead of the xlsx, and ``figures: false`` leaves the figures out. Several
+  extractions, each with its name and options, go in ``extract/<name>/<output>/``.
 - ``compare`` (pairs of outputs): ``compare/<a>_vs_<b>.xlsx`` (differences a − b per variable and per section) and
   ``.png`` (level and salinity at a few stations); every case against a ``reference``, and/or the ``pairs`` listed.
   The two outputs can have different sections (another geometry): b is then interpolated in km to the sections of a.
@@ -32,7 +34,10 @@ TIMESERIES = "timeseries.xlsx"   # written last: marks an output as extracted
 #: Defaults of the section ``extract``.
 EXTRACT_DEFAULTS = {"points": None, "points_columns": {"name": "name", "km": "km", "section": "section"},
                     "variables": ["eta", "S"], "forcings": True, "window_hours": 25,
-                    "along_channel": {"variable": "S", "levels": [1, 5, 10, 20]}, "cases": None}
+                    "along_channel": {"variable": "S", "levels": [1, 5, 10, 20]}, "figures": True,
+                    "format": "xlsx", "cases": None}
+EXTRACT_FORMATS = ("xlsx", "csv")
+MAX_PANELS = 40                  # more points than this: no figure of the series (one panel per point)
 #: Defaults of the section ``compare``.
 COMPARE_DEFAULTS = {"reference": None, "pairs": None, "tolerances": None, "stations_km": None, "zoom_days": None,
                     "window_hours": 25}
@@ -89,20 +94,40 @@ def _source(path):
     return path / "done.json" if path.is_dir() else path
 
 
-def load_points(project):
-    """Points of the section ``extract`` as a DataFrame with columns ``name`` and ``km`` and/or ``section``.
+def extractions(project):
+    """Extractions of the section ``extract``: ``{None: settings}`` for one extraction (its options directly under
+    ``extract``), or ``{name: settings}`` for several, each with its name (folder ``extract/<name>/``)."""
+    e = project["extract"] or {}
+    if not e:
+        return {}
+    if set(e) & EXTRACT_KEYS:
+        return {None: e}
+    return {name: (v or {}) for name, v in e.items()}
 
-    ``points`` can be a file (xlsx or csv), ``{name: km}``, ``{name: {km: …}}`` or ``{name: {section: …}}``, or a
-    list of ``{name, km}`` / ``{name, section}``. The columns of a file are mapped with ``points_columns`` (e.g.
+
+def load_points(project, settings=None):
+    """Points of an extraction as a DataFrame with columns ``name`` and ``km`` and/or ``section``.
+
+    ``points`` can be a file (xlsx or csv), ``{name: km}``, ``{name: {km: …}}`` or ``{name: {section: …}}``, a
+    list of ``{name, km}`` / ``{name, section}``, or ``all`` (every section of each output; see
+    :func:`all_sections`). The columns of a file are mapped with ``points_columns`` (e.g.
     ``{name: nombre, km: km_desde_desembocadura}``); other columns are kept.
 
+    Args:
+        project (BarrierProject): Project configuration.
+        settings (dict | None): The extraction; default, the section ``extract`` when it has one extraction.
+
     Returns:
-        pd.DataFrame | None: The points, or ``None`` if there are none.
+        pd.DataFrame | str | None: The points, ``"all"``, or ``None`` if there are none.
     """
-    s = {**EXTRACT_DEFAULTS, **(project["extract"] or {})}
+    if settings is None:
+        settings = next(iter(extractions(project).values()), {})
+    s = {**EXTRACT_DEFAULTS, **settings}
     pts = s.get("points")
     if not pts:
         return None
+    if isinstance(pts, str) and pts.strip().lower() == "all":
+        return "all"
     if isinstance(pts, str):
         f = project.path(pts)
         df = pd.read_excel(f) if f.suffix.lower() in (".xlsx", ".xls") else pd.read_csv(f)
@@ -115,6 +140,18 @@ def load_points(project):
     if "name" not in df or not ({"km", "section"} & set(df.columns)):
         raise ValueError("extract: points need 'name' and 'km' or 'section' (see points_columns)")
     return df.dropna(subset=["name"]).reset_index(drop=True)
+
+
+def all_sections(ds):
+    """Every section of an output as points: ``name`` ``S000``, ``S001``… (0 = upstream boundary) and ``section``."""
+    n = ds.sizes["x"]
+    width = max(3, len(str(n - 1)))
+    return pd.DataFrame({"name": [f"S{i:0{width}d}" for i in range(n)], "section": range(n)})
+
+
+def _marker(settings):
+    """File written last by an extraction: ``timeseries.xlsx``, or ``points.csv`` with ``format: csv``."""
+    return "points.csv" if settings.get("format") == "csv" else TIMESERIES
 
 
 def _label(ds, var):
@@ -137,9 +174,12 @@ def extract_output(ds, label, out_dir, points=None, settings=None, legend_notes=
         ds (xr.Dataset): Output read with :func:`~environmentaltools.models.barrier.read_output`.
         label (str): Name of the output (titles).
         out_dir (str | Path): Output folder (created if needed).
-        points (pd.DataFrame | None): Columns ``name`` and ``km`` and/or ``section`` (see :func:`load_points`).
-        settings (dict | None): Section ``extract`` of the project (defaults of :data:`EXTRACT_DEFAULTS`).
-        legend_notes (dict | None): Extra lines for the legend sheet.
+        points (pd.DataFrame | str | None): Columns ``name`` and ``km`` and/or ``section`` (see :func:`load_points`),
+            or ``"all"`` (every section).
+        settings (dict | None): The extraction (defaults of :data:`EXTRACT_DEFAULTS`): ``format`` ``xlsx``
+            (``timeseries.xlsx``) or ``csv`` (``timeseries_<variable>.csv``, ``forcings.csv``, ``legend.csv`` and,
+            last, ``points.csv``); ``figures: false`` writes no figure.
+        legend_notes (dict | None): Extra lines for the legend.
     """
     import matplotlib.pyplot as plt
 
@@ -147,47 +187,71 @@ def extract_output(ds, label, out_dir, points=None, settings=None, legend_notes=
     from .plot import plot_along_channel, plot_point_series
 
     s = {**EXTRACT_DEFAULTS, **(settings or {})}
+    if s["format"] not in EXTRACT_FORMATS:
+        raise ValueError(f"extract: format is one of {EXTRACT_FORMATS}")
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     source = Path(ds.attrs.get("source_file", "")).name
+    if isinstance(points, str) and points == "all":
+        points = all_sections(ds)
     variables = [v for v in s["variables"] if v in ds]
     along = s.get("along_channel") or {}
     wh = s.get("window_hours")
-    if along.get("variable") in ds:
+    pts = None if points is None else extract_points(ds, points, [])[0]
+    if s["figures"] and along.get("variable") in ds:
         var = along["variable"]
-        plot_along_channel(ds, var, None if points is None else extract_points(ds, points, [])[0],
+        plot_along_channel(ds, var, pts if pts is not None and len(pts) <= MAX_PANELS else None,
                            along.get("levels"), wh,
                            label=f"{'tidal-mean ' if wh else ''}{_label(ds, var)}",
                            title=f"{_label(ds, var).capitalize()} along the channel · {label}",
                            file_name=out_dir / f"along_channel_{var}.png")
-    if points is not None and variables:
-        pts, series = extract_points(ds, points, variables)
+    if points is None or not variables:   # no points: leave the marker anyway so the output counts as extracted
+        info = pd.DataFrame({"item": ["output"], "value": [source]})
+        if s["format"] == "csv":
+            info.to_csv(out_dir / _marker(s), index=False)
+        else:
+            write_tables(out_dir / TIMESERIES, {"info": info})
+        plt.close("all")
+        return
+    pts, series = extract_points(ds, points, variables)
+    if s["figures"] and len(pts) <= MAX_PANELS:
         for var in variables:
             plot_point_series(series[var], _label(ds, var), f"{_label(ds, var).capitalize()} · {label}", wh,
                               file_name=out_dir / f"timeseries_{var}.png")
-        sheets = {var: series[var].round(4).reset_index() for var in variables}
-        forcing_legend = {}
-        if s.get("forcings", True):
-            sheets["forcings"] = boundary_forcings(ds).round(4).reset_index()
-            forcing_legend = {
-                "sheet forcings": "Boundary forcings at each output time, read from the output (equal to the imposed "
-                                  "series; the first time is the initial state)",
-                "Q_upstream": f"Discharge at the upstream boundary, section 0 (m³/s; km {float(ds['km'].values[0]):g} "
-                              "to the mouth)",
-                "eta_mouth": f"Free surface elevation at the mouth, last section (m; km {float(ds['km'].values[-1]):g})",
-            }
-        write_tables(out_dir / TIMESERIES, {**sheets, "points": pts}, legend={
-            **{f"sheet {v}": f"{_label(ds, v)} at each point and output time" for v in variables},
-            **forcing_legend,
-            "date": f"Date and time (start of the simulation: {ds.attrs.get('time_offset', '')})",
-            "columns": "One per point: 'name (km to the mouth of the section used)'",
-            "sheet points": "Points asked for (by km or by section) and section of the model used",
-            "km": "km to the mouth asked for (the closest section is used); empty: asked by section",
-            "section, km_section": "Section used (0 = upstream boundary, last = mouth) and its km to the mouth",
-            "utm_x, utm_y": "Centre of the section (mean of both banks and of time), coordinates of the model",
-            "output": f"{source} (BARRIER {ds.attrs.get('Version', '')})", **(legend_notes or {})})
-    else:   # no points: leave the marker anyway so the output counts as extracted
-        write_tables(out_dir / TIMESERIES, {"info": pd.DataFrame({"item": ["output"], "value": [source]})})
+    tables = {var: series[var] for var in variables}
+    forcing_legend = {}
+    if s.get("forcings", True):
+        tables["forcings"] = boundary_forcings(ds)
+        forcing_legend = {
+            "forcings": "Boundary forcings at each output time, read from the output (equal to the imposed "
+                        "series; the first time is the initial state)",
+            "Q_upstream": f"Discharge at the upstream boundary, section 0 (m³/s; km {float(ds['km'].values[0]):g} "
+                          "to the mouth)",
+            "eta_mouth": f"Free surface elevation at the mouth, last section (m; km {float(ds['km'].values[-1]):g})",
+        }
+    csv = s["format"] == "csv"
+    legend = {
+        **{v: f"{_label(ds, v)} at each point and output time" + (f" (timeseries_{v}.csv)" if csv else "")
+           for v in variables},
+        **forcing_legend,
+        "date": f"Date and time (start of the simulation: {ds.attrs.get('time_offset', '')})",
+        "columns": "One per point: 'name (km to the mouth of the section used)'",
+        "points": "Points asked for (by km or by section) and section of the model used",
+        "km": "km to the mouth asked for (the closest section is used); empty: asked by section",
+        "section, km_section": "Section used (0 = upstream boundary, last = mouth) and its km to the mouth",
+        "utm_x, utm_y": "Centre of the section (mean of both banks and of time), coordinates of the model",
+        "output": f"{source} (BARRIER {ds.attrs.get('Version', '')})", **(legend_notes or {})}
+    if csv:
+        for name, df in tables.items():
+            df.to_csv(out_dir / (f"timeseries_{name}.csv" if name in variables else f"{name}.csv"),
+                      index_label="date", float_format="%.6g")
+        pd.DataFrame({"item": list(legend), "description": list(legend.values())}).to_csv(
+            out_dir / "legend.csv", index=False)
+        pts.to_csv(out_dir / _marker(s), index=False)            # last: marks the output as extracted
+    else:
+        write_tables(out_dir / TIMESERIES, {**{k: v.round(4).reset_index() for k, v in tables.items()},
+                                            "points": pts},
+                     legend={(f"sheet {k}" if k in tables or k == "points" else k): v for k, v in legend.items()})
     plt.close("all")
 
 
@@ -259,7 +323,7 @@ def boundary_forcings(ds):
 
 def extract(project, cases=None, force=False):
     """Mode ``extract``: series at the points and figures of every output (cases with a result and ``external``)
-    that is new or changed.
+    that is new or changed, for each extraction of the section ``extract``.
 
     Args:
         project (BarrierProject): Project configuration.
@@ -267,27 +331,33 @@ def extract(project, cases=None, force=False):
         force (bool): Extract again every output.
 
     Returns:
-        pd.DataFrame: One row per output: ``mode``, ``output``, ``status`` (done / up to date / no result).
+        pd.DataFrame: One row per extraction and output: ``mode``, ``output`` (``<extraction>/<output>`` when the
+        extractions have names), ``status`` (done / up to date / no result).
     """
-    s = {**EXTRACT_DEFAULTS, **project["extract"]}
-    folder = project.postprocess_dir / "extract"
-    points = load_points(project)
-    watched = [_settings_file(folder, {"extract": project["extract"], "legend_notes": project["legend_notes"]}),
-               project.path(s["points"]) if isinstance(s.get("points"), str) else None]
-    names = cases or s["cases"] or project.case_names + list(project["external"] or {})
-    outputs = available_outputs(project, names)
     rows = []
-    for name in names:
-        if name not in outputs:
-            rows.append({"mode": "extract", "output": name, "status": "no result"})
-            continue
-        out = folder / name
-        if not force and _is_up_to_date(out / TIMESERIES, watched + [_source(outputs[name])]):
-            rows.append({"mode": "extract", "output": name, "status": "up to date"})
-            continue
-        with read_output(outputs[name]) as ds:
-            extract_output(ds, name, out, points, s, project["legend_notes"])
-        rows.append({"mode": "extract", "output": name, "status": "done"})
+    for ext, settings in extractions(project).items():
+        s = {**EXTRACT_DEFAULTS, **settings}
+        folder = project.postprocess_dir / "extract"
+        if ext:
+            folder = folder / ext
+        points = load_points(project, settings)
+        watched = [_settings_file(folder, {"extract": settings, "legend_notes": project["legend_notes"]}),
+                   project.path(s["points"]) if isinstance(points, pd.DataFrame) and isinstance(s["points"], str)
+                   else None]
+        names = cases or s["cases"] or project.case_names + list(project["external"] or {})
+        outputs = available_outputs(project, names)
+        for name in names:
+            row = {"mode": "extract", "output": f"{ext}/{name}" if ext else name}
+            if name not in outputs:
+                rows.append({**row, "status": "no result"})
+                continue
+            out = folder / name
+            if not force and _is_up_to_date(out / _marker(s), watched + [_source(outputs[name])]):
+                rows.append({**row, "status": "up to date"})
+                continue
+            with read_output(outputs[name]) as ds:
+                extract_output(ds, name, out, points, s, project["legend_notes"])
+            rows.append({**row, "status": "done"})
     return pd.DataFrame(rows)
 
 

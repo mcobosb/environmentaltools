@@ -156,10 +156,13 @@ external: {}                    # other BARRIER outputs (a NetCDF or a results f
 legend_notes: {}                # extra lines for the legend sheet of the tables (e.g. the vertical datum)
 
 extract:                        # ANY VARIABLE AT ANY POINT → extract/<case>/: timeseries.xlsx (one sheet per variable,
-                                # the points used, the boundary forcings), timeseries_<variable>.png, along_channel_*.png
-  points: {Mouth: 0, Middle: 10, Head: 19}   # a file (xlsx/csv), {name: km}, {name: {section: 12}} or a list of
-                                # {name, km} / {name, section}; km = distance to the mouth (the closest section),
-                                # section = number of the section (0 = upstream boundary; it changes with the geometry)
+                                # the points used, the boundary forcings), timeseries_<variable>.png, along_channel_*.png.
+                                # Several extractions: each one under its name, with its options, in extract/<name>/,
+                                # e.g. extract: {stations: {points: …}, every_section: {points: all, format: csv}}
+  points: {Mouth: 0, Middle: 10, Head: 19}   # a file (xlsx/csv), {name: km}, {name: {section: 12}}, a list of
+                                # {name, km} / {name, section}, or all (every section of the model, S000…);
+                                # km = distance to the mouth (the closest section), section = number of the section
+                                # (0 = upstream boundary; it changes with the geometry)
   # points_columns: {name: name, km: km, section: section}   # column names in the points file
   variables: [eta, S]           # variables of the series (any (time, x) variable of the output, e.g. A for the area or
                                 # W for the width between banks)
@@ -167,6 +170,9 @@ extract:                        # ANY VARIABLE AT ANY POINT → extract/<case>/:
                                 # at the mouth, read from the output (they equal the imposed series)
   window_hours: 25              # tidal mean (moving mean) of series and maps; null → raw output
   along_channel: {variable: S, levels: [1, 5, 10, 20]}   # variable in every section against time, contour lines
+  # figures: true               # false: no figures (with more than 40 points, no figure of the series anyway)
+  # format: xlsx                # xlsx (timeseries.xlsx) or csv (timeseries_<variable>.csv, forcings.csv, points.csv,
+  #                             # legend.csv): csv for many points, e.g. all
   # cases: null                 # cases and outputs of 'external' extracted; null: all of them
 
 compare:                        # ANY PAIR OF RUNS → compare/<a>_vs_<b>.xlsx (differences a − b per variable and per

@@ -828,7 +828,26 @@ processed as they are.
   12 h empty).
 
 A point is given by its km (the closest section) or by its section number
-(``0`` = upstream boundary; a section number changes with the geometry).
+(``0`` = upstream boundary; a section number changes with the geometry);
+``points: all`` takes every section (``S000``, ``S001``…). ``figures: false``
+leaves the figures out (with more than 40 points there is no figure of the
+series anyway), and ``format: csv`` writes ``timeseries_<variable>.csv``,
+``forcings.csv``, ``legend.csv`` and ``points.csv`` instead of the xlsx.
+
+Several extractions, each with its options, go under their names, in
+``extract/<name>/<case>/``; changing one does not redo the others:
+
+.. code-block:: yaml
+
+   extract:
+     stations:
+       points: {Mouth: 0, Gauge: 20}
+       variables: [eta, S]
+     every_section:
+       points: all
+       variables: [eta, S]
+       figures: false
+       format: csv
 
 **Compare** writes, for each pair ``[a, b]``, ``compare/<a>_vs_<b>.xlsx``
 (RMSE and maximum difference of ``a − b`` per variable and per section, over

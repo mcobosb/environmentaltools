@@ -148,7 +148,7 @@ def extract_points(ds, points, variables=("eta", "S")):
     for axis in ("x", "y"):
         if f"xl_utm_{axis}" in ds and f"xr_utm_{axis}" in ds:
             centre = (ds[f"xl_utm_{axis}"] + ds[f"xr_utm_{axis}"]) / 2   # banks move with the level
-            points[f"utm_{axis}"] = centre.isel(x=idx).mean("time").values.round(1)
+            points[f"utm_{axis}"] = centre.isel(x=idx).mean("time").values.astype(float).round(1)   # float32: e+06
     points = points.sort_values("km_section", kind="stable").reset_index(drop=True)
     idx = list(points["section"])
     columns = [f"{n} (km {k:g})" for n, k in zip(points["name"], points["km_section"])]

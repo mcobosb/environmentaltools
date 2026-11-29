@@ -1145,3 +1145,39 @@ def test_observations_against_the_cases(base_case, tmp_path):
         barrier.load_project({**cfg, "observations": {"file": "obs.csv"}})
     with pytest.raises(ValueError):
         barrier.load_project({**cfg, "observations": {**cfg["observations"], "period": 1}})
+
+
+def test_named_extractions_all_sections_csv(base_case, tmp_path):
+    """Several extractions, each with its name and folder: the points of always, and every section as CSV without
+    figures; changing one does not redo the other."""
+    import time
+
+    fake_output().drop_vars(["date", "km"]).to_netcdf(tmp_path / "run.nc")
+    cfg = {"base_case": str(base_case), "cases": {"a": {}}, "postprocess_dir": "post", "results_dir": "res",
+           "external": {"run": "run.nc"},
+           "extract": {"stations": {"points": {"Mouth": 0, "Gauge": 5}},
+                       "all_sections": {"points": "all", "figures": False, "format": "csv", "forcings": False}}}
+    f = tmp_path / "barrier.yaml"
+    f.write_text(yaml.safe_dump(cfg))
+    out = barrier.postprocess(barrier.load_project(f), verbose=False).set_index("output")["status"]
+    assert out["stations/run"] == "done" and out["all_sections/run"] == "done" and out["stations/a"] == "no result"
+    folder = tmp_path / "post" / "extract"
+    assert (folder / "stations" / "run" / "timeseries.xlsx").exists()
+    assert (folder / "stations" / "run" / "timeseries_eta.png").exists()
+    every = folder / "all_sections" / "run"
+    assert sorted(p.name for p in every.iterdir()) == ["legend.csv", "points.csv", "timeseries_S.csv",
+                                                       "timeseries_eta.csv"]
+    eta = pd.read_csv(every / "timeseries_eta.csv", index_col="date")
+    assert eta.shape == (72, 11) and eta.columns[0] == "S010 (km 0)"          # from the mouth upstream
+    ds = barrier.read_output(tmp_path / "run.nc")
+    assert eta.iloc[:, -1].to_numpy() == pytest.approx(ds["eta"].isel(x=0).values, abs=1e-5)
+
+    time.sleep(0.05)
+    cfg["extract"]["all_sections"]["variables"] = ["eta"]
+    f.write_text(yaml.safe_dump(cfg))
+    out = barrier.postprocess(barrier.load_project(f), verbose=False).set_index("output")["status"]
+    assert out["all_sections/run"] == "done" and out["stations/run"] == "up to date"
+    with pytest.raises(ValueError, match="each one under its name"):
+        barrier.load_project({**cfg, "extract": {"points": "all", "extra": {}}})
+    with pytest.raises(ValueError, match="format"):
+        barrier.load_project({**cfg, "extract": {"points": "all", "format": "txt"}})
