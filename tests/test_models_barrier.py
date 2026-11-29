@@ -1177,6 +1177,11 @@ def test_named_extractions_all_sections_csv(base_case, tmp_path):
     f.write_text(yaml.safe_dump(cfg))
     out = barrier.postprocess(barrier.load_project(f), verbose=False).set_index("output")["status"]
     assert out["all_sections/run"] == "done" and out["stations/run"] == "up to date"
+    cfg["extract"]["all_sections"]["enabled"] = False                         # kept, not done
+    f.write_text(yaml.safe_dump(cfg))
+    out = barrier.postprocess(barrier.load_project(f), force=True, verbose=False).set_index("output")["status"]
+    assert out["all_sections/*"] == "disabled" and out["stations/run"] == "done"
+    assert "all_sections/run" not in out
     with pytest.raises(ValueError, match="each one under its name"):
         barrier.load_project({**cfg, "extract": {"points": "all", "extra": {}}})
     with pytest.raises(ValueError, match="format"):

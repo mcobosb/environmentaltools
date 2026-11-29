@@ -9,7 +9,8 @@ runs, by name) are used like a case in the three.
   mean) and ``along_channel_<variable>.png`` (the variable in every section against time). The points are given by
   their km (distance to the mouth: the closest section) or by their section, or ``all`` (every section); with
   ``format: csv``, one CSV per variable instead of the xlsx, and ``figures: false`` leaves the figures out. Several
-  extractions, each with its name and options, go in ``extract/<name>/<output>/``.
+  extractions, each with its name and options, go in ``extract/<name>/<output>/``; ``enabled: false`` keeps one in
+  the project file without doing it.
 - ``compare`` (pairs of outputs): ``compare/<a>_vs_<b>.xlsx`` (differences a − b per variable and per section) and
   ``.png`` (level and salinity at a few stations); every case against a ``reference``, and/or the ``pairs`` listed.
   The two outputs can have different sections (another geometry): b is then interpolated in km to the sections of a.
@@ -32,7 +33,7 @@ from .read import COMPARE_TOLERANCES, compare, extract_points, read_output
 MODES = ("extract", "compare", "observations")
 TIMESERIES = "timeseries.xlsx"   # written last: marks an output as extracted
 #: Defaults of the section ``extract``.
-EXTRACT_DEFAULTS = {"points": None, "points_columns": {"name": "name", "km": "km", "section": "section"},
+EXTRACT_DEFAULTS = {"enabled": True, "points": None, "points_columns": {"name": "name", "km": "km", "section": "section"},
                     "variables": ["eta", "S"], "forcings": True, "window_hours": 25,
                     "along_channel": {"variable": "S", "levels": [1, 5, 10, 20]}, "figures": True,
                     "format": "xlsx", "cases": None}
@@ -332,11 +333,15 @@ def extract(project, cases=None, force=False):
 
     Returns:
         pd.DataFrame: One row per extraction and output: ``mode``, ``output`` (``<extraction>/<output>`` when the
-        extractions have names), ``status`` (done / up to date / no result).
+        extractions have names), ``status`` (done / up to date / no result; one row ``disabled`` for an extraction
+        with ``enabled: false``).
     """
     rows = []
     for ext, settings in extractions(project).items():
         s = {**EXTRACT_DEFAULTS, **settings}
+        if not s["enabled"]:                         # kept in the project file, not done
+            rows.append({"mode": "extract", "output": f"{ext}/*" if ext else "*", "status": "disabled"})
+            continue
         folder = project.postprocess_dir / "extract"
         if ext:
             folder = folder / ext

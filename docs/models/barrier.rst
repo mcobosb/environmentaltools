@@ -835,7 +835,8 @@ series anyway), and ``format: csv`` writes ``timeseries_<variable>.csv``,
 ``forcings.csv``, ``legend.csv`` and ``points.csv`` instead of the xlsx.
 
 Several extractions, each with its options, go under their names, in
-``extract/<name>/<case>/``; changing one does not redo the others:
+``extract/<name>/<case>/``; changing one does not redo the others, and
+``enabled: false`` keeps one in ``barrier.yaml`` without doing it:
 
 .. code-block:: yaml
 
@@ -844,6 +845,7 @@ Several extractions, each with its options, go under their names, in
        points: {Mouth: 0, Gauge: 20}
        variables: [eta, S]
      every_section:
+       enabled: true                 # false: kept here, not done
        points: all
        variables: [eta, S]
        figures: false

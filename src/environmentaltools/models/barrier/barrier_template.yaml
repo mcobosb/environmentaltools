@@ -159,6 +159,7 @@ extract:                        # ANY VARIABLE AT ANY POINT → extract/<case>/:
                                 # the points used, the boundary forcings), timeseries_<variable>.png, along_channel_*.png.
                                 # Several extractions: each one under its name, with its options, in extract/<name>/,
                                 # e.g. extract: {stations: {points: …}, every_section: {points: all, format: csv}}
+  # enabled: true               # false: the extraction stays here but is not done
   points: {Mouth: 0, Middle: 10, Head: 19}   # a file (xlsx/csv), {name: km}, {name: {section: 12}}, a list of
                                 # {name, km} / {name, section}, or all (every section of the model, S000…);
                                 # km = distance to the mouth (the closest section), section = number of the section
