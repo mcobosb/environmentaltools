@@ -902,8 +902,10 @@ It writes in ``postprocess/observations/``:
   bias and RMSE (only with a datum), RMSE of the oscillation, tidal range, high
   and low water per cycle and peak lag. Other variables: bias, RMSE and
   correlation, instantaneous and of the tidal mean;
-- ``<case>_<variable>.png``: observed and model at each station, with the
-  metrics in the title.
+- ``<case>_<variable>_<month>.png`` (e.g. ``base_case_S_2008-08.png``): one
+  figure per calendar month of the period (or per ``figure_days`` days), one
+  panel per station, observed and model as they are, tide by tide, with the
+  bias and RMSE of that month in the title of each panel.
 
 It is done again, for every case, when the observations, the stations, the
 section ``observations`` or ``external``, or a result change. To calibrate:

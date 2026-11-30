@@ -1143,7 +1143,7 @@ def test_observations_against_the_cases(base_case, tmp_path):
     s = tables["S"].set_index("output")
     assert s.loc["high", "bias_tidal_mean"] == pytest.approx(1) and s.loc["good", "rmse"] == pytest.approx(0, abs=1e-9)
     assert {"good", "high"} <= set(summary.columns)
-    for name in ("good_eta.png", "good_S.png", "high_eta.png"):
+    for name in ("good_eta_2008-05.png", "good_S_2008-05.png", "high_eta_2008-05.png"):    # one per month
         assert (tmp_path / "post" / "observations" / name).exists()
     t = (tmp_path / "post" / "observations" / "observations.xlsx").stat().st_mtime
     barrier.postprocess(barrier.load_project(f), mode="observations", verbose=False)
@@ -1152,6 +1152,16 @@ def test_observations_against_the_cases(base_case, tmp_path):
         barrier.load_project({**cfg, "observations": {"file": "obs.csv"}})
     with pytest.raises(ValueError):
         barrier.load_project({**cfg, "observations": {**cfg["observations"], "period": 1}})
+
+
+def test_figure_windows():
+    from environmentaltools.models.barrier.observations import figure_windows
+
+    w = figure_windows("2008-08-01", "2008-09-26 23:00")
+    assert [t for *_, t in w] == ["2008-08", "2008-09"]
+    assert w[0][1] == pd.Timestamp("2008-09-01") and w[-1][1] == pd.Timestamp("2008-09-26 23:00")
+    w = figure_windows("2008-08-10", "2008-08-20", days=7)
+    assert [t for *_, t in w] == ["2008-08-10", "2008-08-17"] and w[-1][1] == pd.Timestamp("2008-08-20")
 
 
 def test_named_extractions_all_sections_csv(base_case, tmp_path):

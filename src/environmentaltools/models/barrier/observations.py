@@ -8,6 +8,7 @@ Set in the section ``observations`` of the project file (see ``barrier_template.
       start: 2008-08-01           # comparison period (without the spin-up)
       end: 2008-09-27
       window_hours: 25            # tidal mean for the variables other than the level
+      figure_days: null           # days per figure; null: a figure per calendar month
       cases: null                 # null: every case with a result and every output of 'external'
 
 Each station takes the section of each output closest to its position ``x, y`` (the centre between the banks,
@@ -21,8 +22,9 @@ model is interpolated to the instants of the observations in the period. Metrics
   (``window_hours`` moving mean, which does not depend on a shift of the clock of the observations).
 
 Written in ``postprocess_dir/observations/``: ``observations.xlsx`` (sheet ``summary`` with the cases side by side,
-one sheet per variable with every metric, ``outputs``) and one figure per output and variable
-(``<output>_<variable>.png``). Done again when the observations, the stations, the section ``observations`` or
+one sheet per variable with every metric, ``outputs``) and, per output and variable, one figure per calendar month
+of the period, or per ``figure_days`` days (``<output>_<variable>_<2008-08>.png``): one panel per station, observed
+and model as they are, to see them tide by tide. Done again when the observations, the stations, the section ``observations`` or
 ``external``, or the result of a case change.
 """
 
@@ -41,7 +43,7 @@ SETTINGS = "observations_settings.json"
 #: Defaults of the section ``observations`` of the project file.
 OBSERVATION_DEFAULTS = {"file": None, "stations": None, "start": None, "end": None, "window_hours": 25,
                         "min_coverage": 0.8, "cases": None, "peak_separation_hours": 6.0, "peak_match_hours": 6.5,
-                        "high_low_prominence": 0.1}
+                        "high_low_prominence": 0.1, "figure_days": None}
 OBSERVATION_KEYS = set(OBSERVATION_DEFAULTS)
 NO_DATUM = {"none", "no", "false", ""}
 #: Metrics of the sheet ``summary``, per variable (the level: ``rmse`` only with a datum)
@@ -246,51 +248,88 @@ def compare_with_observations(ds, name, stations, obs, settings):
     return {v: pd.DataFrame(r) for v, r in rows.items()}, series
 
 
-def plot_observations(name, variable, series, table, units="", title=None, file_name=None):
-    """One panel per station (from the mouth on top): observed and model, with their tidal means for the variables
-    other than the level, and the main metrics in the title of each panel."""
+def figure_windows(start, end, days=None):
+    """Time windows of the figures: calendar months (``days`` None) or ``days`` days from ``start``.
+
+    Returns:
+        list[tuple[pd.Timestamp, pd.Timestamp, str]]: start, end and tag of each window (``2008-08`` for a month,
+        ``2008-08-01`` otherwise), clipped to ``[start, end]``.
+    """
+    start, end = pd.Timestamp(start), pd.Timestamp(end)
+    if days:
+        edges = list(pd.date_range(start, end, freq=f"{float(days)}D"))
+        fmt = "%Y-%m-%d"
+    else:
+        edges = [start] + [t for t in pd.date_range(start.to_period("M").to_timestamp(), end, freq="MS") if t > start]
+        fmt = "%Y-%m"
+    edges = edges + [end] if edges[-1] < end else edges
+    return [(a, b, f"{a:{fmt}}") for a, b in zip(edges[:-1], edges[1:])]
+
+
+def _break_gaps(series, factor=2.0):
+    """The series with a NaN inside every gap longer than ``factor`` times its usual step, so a line is not drawn
+    across it."""
+    if len(series) < 3:
+        return series
+    dt = series.index.to_series().diff()
+    gaps = dt > factor * dt.median()
+    if not gaps.any():
+        return series
+    holes = pd.Series(np.nan, index=series.index[gaps] - dt[gaps] / 2)
+    return pd.concat([series, holes]).sort_index()
+
+
+def plot_observations(name, variable, series, table, units="", start=None, end=None, title=None, file_name=None):
+    """One panel per station (from the mouth on top), observed and model as they are (no tidal mean) between
+    ``start`` and ``end``, with the bias and RMSE of the window in the title of each panel. Observations denser
+    than the model output are drawn as a thin line under the model; sparser ones, as points over it."""
+    import matplotlib.dates as mdates
     import matplotlib.pyplot as plt
 
-    from matplotlib import patheffects
-
-    from .plot import INK, MUTED, REF_COLOR, SURFACE, _save, _style
-
-    # model in blue, observed in black/grey; the instantaneous series light, behind, and the tidal means strong, on top
-    # (the model's with a ring of the surface, to tell it from the observed one where they overlap)
-    model_light, obs_light = "#b7d3f6", "#a3a29c"
-    ring = [patheffects.Stroke(linewidth=3.6, foreground=SURFACE), patheffects.Normal()]
+    from .plot import INK, MUTED, REF_COLOR, _save, _style
 
     table = table.set_index("station")
     names = list(table.sort_values("km_section").index)
-    fig, axes = plt.subplots(len(names), 1, figsize=(14, 1.9 * len(names) + 1.2), sharex=True, squeeze=False)
+    start = pd.Timestamp(start) if start is not None else min(series[n][0].index.min() for n in names)
+    end = pd.Timestamp(end) if end is not None else max(series[n][0].index.max() for n in names)
+    days = max(1.0, (end - start) / pd.Timedelta(days=1))
+    fig, axes = plt.subplots(len(names), 1, figsize=(max(10.0, min(22.0, 0.7 * days + 2)), 1.75 * len(names) + 1.0),
+                             sharex=True, squeeze=False)
     for ax, st in zip(axes[:, 0], names):
-        o, mod, o_tm, m_tm = series[st]
+        o, mod = series[st][0].loc[start:end], series[st][1].loc[start:end]
         r = table.loc[st]
-        if variable == "eta":
-            # observed wide and grey, model thin and blue on top: where they differ the grey shows beside the blue
-            ax.plot(o.index, o, color=obs_light, lw=1.8, label="observed", zorder=2)
-            ax.plot(mod.index, mod, color=REF_COLOR, lw=0.7, label="model", zorder=3)
-            if r.get("datum") == "none":
-                head = (f"no datum (each series without its mean) · RMSE oscillation {r.get('rmse_oscillation', np.nan):.2f} m")
-            else:
-                head = (f"bias {r.get('bias', np.nan):+.2f} m · RMSE {r.get('rmse', np.nan):.2f} m (oscillation "
-                        f"{r.get('rmse_oscillation', np.nan):.2f})")
-            head += f" · tidal range {r.get('range_diff', np.nan):+.2f} m · peak lag {r.get('peak_lag_h', np.nan):+.2f} h"
+        step_o = o.index.to_series().diff().median() if len(o) > 1 else pd.Timedelta(0)
+        step_m = mod.index.to_series().diff().median() if len(mod) > 1 else pd.Timedelta(0)
+        line = _break_gaps(o)
+        if len(o) > 1 and step_o < step_m:          # e.g. a gauge every 5 min against an hourly output
+            ax.plot(line.index, line, color=INK, lw=0.9, label="observed", zorder=2)
+            ax.plot(mod.index, mod, color=REF_COLOR, lw=1.1, label="model", zorder=3)
         else:
-            ax.plot(mod.index, mod, color=model_light, lw=0.5, label="model", zorder=1)
-            ax.plot(o.index, o, ".", color=obs_light, ms=1.5, label="observed", zorder=2)
-            if o_tm.notna().any():
-                ax.plot(o_tm.index, o_tm, color=INK, lw=2.0, label="observed, tidal mean", zorder=3)
-            if m_tm.notna().any():
-                ax.plot(m_tm.index, m_tm, color=REF_COLOR, lw=2.0, label="model, tidal mean", zorder=4,
-                        path_effects=ring)
-            head = (f"tidal mean: bias {r.get('bias_tidal_mean', np.nan):+.2f}, RMSE {r.get('rmse_tidal_mean', np.nan):.2f} "
-                    f"{units}, r {r.get('corr_tidal_mean', np.nan):.2f}" if r["n"] else "no observations in the period")
+            ax.plot(mod.index, mod, color=REF_COLOR, lw=1.1, label="model", zorder=2)
+            ax.plot(line.index, line, "-", color=INK, lw=0.6, zorder=3)
+            ax.plot(o.index, o, "o", color=INK, ms=1.3, label="observed", zorder=3)
+        m = np.interp(o.index.asi8, mod.index.asi8, mod.to_numpy(), left=np.nan, right=np.nan) if len(mod) else []
+        e = (np.asarray(m) - o.to_numpy()) if len(o) else np.array([])
+        e = e[np.isfinite(e)]
+        no_datum = variable == "eta" and r.get("datum") == "none"
+        if not len(e):
+            head = "no observations in this window"
+        elif no_datum:      # each series without its mean (over the whole period): only the oscillation
+            head = f"no datum (each series without its mean) · RMSE {np.sqrt(np.mean(e ** 2)):.2f} {units}"
+        else:
+            head = f"bias {e.mean():+.2f} · RMSE {np.sqrt(np.mean(e ** 2)):.2f} {units}"
         ax.set_title(f"{st} · km {r['km_section']:.1f} · {head}", loc="left", fontsize=9, color=INK)
         ax.set_ylabel(units, color=MUTED, fontsize=9)
         _style(ax)
+        ax.grid(which="minor", color="#f1f0ec", lw=0.4)
+    ax = axes[-1, 0]
+    ax.set_xlim(start, end)
+    ax.xaxis.set_major_locator(mdates.DayLocator(interval=max(1, int(days // 32) + 1)))
+    ax.xaxis.set_major_formatter(mdates.DateFormatter("%d"))
+    ax.xaxis.set_minor_locator(mdates.HourLocator(byhour=[12]))
+    ax.set_xlabel(f"day ({start:%Y-%m-%d} – {end:%Y-%m-%d})", color=MUTED, fontsize=9)
     handles, labels = axes[0, 0].get_legend_handles_labels()
-    fig.legend(handles, labels, frameon=False, fontsize=9, loc="upper right", ncol=4)
+    fig.legend(handles, labels, frameon=False, fontsize=9, loc="upper right", ncol=2)
     if title:
         fig.suptitle(title, color=INK, fontsize=13, x=0.01, ha="left")
     fig.tight_layout(rect=(0, 0, 1, 1 - 0.5 / fig.get_figheight()))
@@ -412,10 +451,14 @@ def observation_comparison(project, force=False, verbose=True):
         for var, df in per_var.items():
             tables.setdefault(var, []).append(df)
             units = ds[var].attrs.get("units", "")
-            plot_observations(name, var, series[var], df, units,
-                              title=f"{name} · {ds[var].attrs.get('long_name', var)} against the observations, "
-                                    f"{start:%Y-%m-%d} – {end:%Y-%m-%d}",
-                              file_name=out / f"{name}_{var}.png")
+            for old in [out / f"{name}_{var}.png", *out.glob(f"{name}_{var}_*.png")]:     # figures of a former run
+                old.unlink(missing_ok=True)
+            out.mkdir(parents=True, exist_ok=True)
+            for a, b, tag in figure_windows(start, end, s["figure_days"]):
+                plot_observations(name, var, series[var], df, units, a, b,
+                                  title=f"{name} · {ds[var].attrs.get('long_name', var)} against the observations, "
+                                        f"{a:%Y-%m-%d} – {b:%Y-%m-%d}",
+                                  file_name=out / f"{name}_{var}_{tag}.png")
         ds.close()
         plt.close("all")
     tables = {v: pd.concat(t, ignore_index=True) for v, t in tables.items()}

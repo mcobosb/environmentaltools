@@ -188,7 +188,7 @@ compare:                        # ANY PAIR OF RUNS → compare/<a>_vs_<b>.xlsx (
 
 observations: null              # THE CASES AGAINST THE OBSERVATIONS (to calibrate): the stations are where there are
                                 # data, apart from the points of 'extract' → observations/: observations.xlsx (sheet
-                                # summary: the cases side by side) and a figure per case and variable
+                                # summary: the cases side by side) and, per case and variable, a figure per month
 # observations:
 #   file: inputs/observations.csv   # (*) time (first column) and one column per station (m, psu…); empty: no data
 #   stations: inputs/stations.csv   # (*) one row per station: name (a column of file), variable (of the output: eta,
@@ -205,3 +205,5 @@ observations: null              # THE CASES AGAINST THE OBSERVATIONS (to calibra
 #   peak_separation_hours: 6.0      # level: shortest time between two high waters
 #   peak_match_hours: 6.5           # level: largest lag taken as the same peak
 #   high_low_prominence: 0.1        # level: smallest prominence of an observed high water (m)
+#   figure_days: null               # figures: one per calendar month of the period (null) or per this many days;
+#                                   # one panel per station, observed and model as they are, tide by tide
