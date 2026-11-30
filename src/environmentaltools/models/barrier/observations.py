@@ -251,7 +251,14 @@ def plot_observations(name, variable, series, table, units="", title=None, file_
     other than the level, and the main metrics in the title of each panel."""
     import matplotlib.pyplot as plt
 
-    from .plot import INK, MUTED, NEW_COLOR, _save, _style
+    from matplotlib import patheffects
+
+    from .plot import INK, MUTED, REF_COLOR, SURFACE, _save, _style
+
+    # model in blue, observed in black/grey; the instantaneous series light, behind, and the tidal means strong, on top
+    # (the model's with a ring of the surface, to tell it from the observed one where they overlap)
+    model_light, obs_light = "#b7d3f6", "#a3a29c"
+    ring = [patheffects.Stroke(linewidth=3.6, foreground=SURFACE), patheffects.Normal()]
 
     table = table.set_index("station")
     names = list(table.sort_values("km_section").index)
@@ -260,8 +267,9 @@ def plot_observations(name, variable, series, table, units="", title=None, file_
         o, mod, o_tm, m_tm = series[st]
         r = table.loc[st]
         if variable == "eta":
-            ax.plot(o.index, o, color=INK, lw=0.6, label="observed")
-            ax.plot(mod.index, mod, color=NEW_COLOR, lw=0.8, label="model")
+            # observed wide and grey, model thin and blue on top: where they differ the grey shows beside the blue
+            ax.plot(o.index, o, color=obs_light, lw=1.8, label="observed", zorder=2)
+            ax.plot(mod.index, mod, color=REF_COLOR, lw=0.7, label="model", zorder=3)
             if r.get("datum") == "none":
                 head = (f"no datum (each series without its mean) · RMSE oscillation {r.get('rmse_oscillation', np.nan):.2f} m")
             else:
@@ -269,12 +277,13 @@ def plot_observations(name, variable, series, table, units="", title=None, file_
                         f"{r.get('rmse_oscillation', np.nan):.2f})")
             head += f" · tidal range {r.get('range_diff', np.nan):+.2f} m · peak lag {r.get('peak_lag_h', np.nan):+.2f} h"
         else:
-            ax.plot(mod.index, mod, color=NEW_COLOR, lw=0.4, alpha=0.5, label="model")
-            if m_tm.notna().any():
-                ax.plot(m_tm.index, m_tm, color=NEW_COLOR, lw=1.8, label="model, tidal mean")
-            ax.plot(o.index, o, ".", color=MUTED, ms=1.5, label="observed")
+            ax.plot(mod.index, mod, color=model_light, lw=0.5, label="model", zorder=1)
+            ax.plot(o.index, o, ".", color=obs_light, ms=1.5, label="observed", zorder=2)
             if o_tm.notna().any():
-                ax.plot(o_tm.index, o_tm, color=INK, lw=1.8, label="observed, tidal mean")
+                ax.plot(o_tm.index, o_tm, color=INK, lw=2.0, label="observed, tidal mean", zorder=3)
+            if m_tm.notna().any():
+                ax.plot(m_tm.index, m_tm, color=REF_COLOR, lw=2.0, label="model, tidal mean", zorder=4,
+                        path_effects=ring)
             head = (f"tidal mean: bias {r.get('bias_tidal_mean', np.nan):+.2f}, RMSE {r.get('rmse_tidal_mean', np.nan):.2f} "
                     f"{units}, r {r.get('corr_tidal_mean', np.nan):.2f}" if r["n"] else "no observations in the period")
         ax.set_title(f"{st} · km {r['km_section']:.1f} · {head}", loc="left", fontsize=9, color=INK)
