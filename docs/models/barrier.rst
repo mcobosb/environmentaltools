@@ -716,7 +716,10 @@ Step 9. Prepare the cases and review them
    python -m environmentaltools.models.barrier prepare my_estuary/barrier.yaml
 
 The step ``prepare`` (:func:`prepare`) copies the base case into
-``cases/<case>/`` and applies the changes of its row. Each folder also gets
+``cases/<case>/`` and applies the changes of its row; the run takes the name of
+the case (``run.name`` of its ``config.yaml``), so its output is
+``<case>_barrier_sim_….nc`` and its log ``<case>.log`` (a column
+``config.run.name`` gives another one). Each folder also gets
 ``variant.json`` (the changes), ``base_signature.txt`` (to know when the case
 is out of date) and ``section_parameters.png`` (n, Kh, Sf and β of the case
 against the base case).

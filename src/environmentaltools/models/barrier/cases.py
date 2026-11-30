@@ -181,6 +181,10 @@ def prepare(project, overwrite=False, overview=True, figures=True, verbose=True)
     marked as pending (its ``done.json`` is removed), so :func:`run` runs it again.
     Unchanged cases are kept as they are.
 
+    The run of each case is named after it (``run.name`` of its ``config.yaml``: the names of its NetCDF and log),
+    unless its changes give one. A case created before this rule keeps its name: a new name alone does not make it
+    out of date.
+
     In each case folder it also writes ``variant.json`` (its changes),
     ``base_signature.txt`` (fingerprint of the base case it comes from) and, with
     ``figures``, ``section_parameters.png`` (n, Kh, Sf and β of the case against the base).
@@ -225,7 +229,9 @@ def prepare(project, overwrite=False, overview=True, figures=True, verbose=True)
                 if verbose:
                     print(f"{name}: {why} → created again; its result is pending")
         if status != "kept":
-            create_case(case_dir, project.base_case, v.get("config"), v.get("along_channel"), files, overwrite=True)
+            # the run takes the name of the case (its NetCDF and log), unless the case gives one
+            config = deep_merge({"run": {"name": name}}, v.get("config"))
+            create_case(case_dir, project.base_case, config, v.get("along_channel"), files, overwrite=True)
             (case_dir / "variant.json").write_text(json.dumps(v, indent=1, default=str))
             (case_dir / "base_signature.txt").write_text(base_sig)
         if figures and (status != "kept" or not (case_dir / "section_parameters.png").exists()):

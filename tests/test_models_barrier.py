@@ -139,7 +139,14 @@ def test_project_prepare(base_case, tmp_path):
     assert (tmp_path / "cases" / "tide" / "tides.csv").read_text() == ";t,h\n0,1\n"
     np.testing.assert_allclose(barrier.read_csv(tmp_path / "cases/rough/along_channel_data.csv")["nmann"], 0.045)
     assert json.loads((tmp_path / "cases/rough/variant.json").read_text())["along_channel"]
+    assert barrier.read_config(tmp_path / "cases/rough")["run"]["name"] == "rough"     # the run named after the case
+    assert barrier.read_config(base_case)["run"]["name"] != "rough"
     assert barrier.prepare(project, verbose=False)["status"].eq("kept").all()
+    own = barrier.load_project({"base_case": str(base_case), "cases_dir": str(tmp_path / "cases"),
+                                "results_dir": str(tmp_path / "results"),
+                                "variants": {"own": {"config": {"run": {"name": "mine"}}}}})
+    barrier.prepare(own, overview=False, figures=False, verbose=False)
+    assert barrier.read_config(tmp_path / "cases/own")["run"]["name"] == "mine"     # unless the case gives one
     with pytest.raises(ValueError):
         barrier.load_project({"base_case": "b", "variants": {"v": {"bad": 1}}})
 
