@@ -164,6 +164,20 @@ def test_prepare_warns_without_tvd_limiter(base_case, tmp_path, capsys):
     assert len(warnings) == 1 and "tvd_limiter" in warnings[0] and warnings[0].endswith("(cases: base, off)")
 
 
+def test_check_config_courant_above_the_limiter():
+    """A courant_number above the maximum of the TVD limiter is lowered by BARRIER: check_config says so."""
+    def cfg(courant, method="minmod", enabled=True):
+        return {"hydrodynamics": {"courant_number": courant, "tvd_limiter": {"enabled": enabled, "method": method}}}
+
+    assert barrier.check_config(cfg(0.6)) == []
+    assert barrier.check_config(cfg(0.4, "roe")) == []
+    (msg,) = barrier.check_config(cfg(0.8))
+    assert "0.8" in msg and "minmod: 0.6" in msg and msg.endswith("runs with 0.6")
+    assert "roe: 0.4" in barrier.check_config(cfg(0.5, "roe"))[0]
+    assert barrier.check_config(cfg(0.8, method=None)) == []                     # without a method: 0.9
+    assert len(barrier.check_config(cfg(0.95, enabled=False))) == 2              # no TVD (0.9) and the limiter
+
+
 def test_project_overrides_add_cases(base_case, tmp_path):
     """The cases of the overrides are added to those of the project file (they were ignored)."""
     f = tmp_path / "barrier.yaml"

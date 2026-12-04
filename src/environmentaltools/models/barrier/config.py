@@ -200,6 +200,11 @@ def write_config(config, case_dir):
     return f
 
 
+#: Largest Courant number of BARRIER for each TVD limiter (``hydrodynamics.tvd_limiter.method``; ``None``: without
+#: TVD or without a method): a larger ``courant_number`` is lowered to it (``simulation.cpp`` of BARRIER).
+COURANT_MAX = {"minmod": 0.6, "roe": 0.4, "vanleer": 0.6, "vanalbada": 0.6, None: 0.9}
+
+
 def _get(d, keys):
     for k in keys:
         if not isinstance(d, dict) or k not in d:
@@ -239,7 +244,9 @@ def check_config(config):
 
     Without the TVD limiter (``hydrodynamics: tvd_limiter: enabled: true``, off by default) BARRIER leaves
     the interior of the channel as it starts: only the boundary sections change, and the run still ends
-    "successfully" (seen with the builds of November 2026).
+    "successfully" (seen with the builds of November 2026). A ``courant_number`` above the maximum of the
+    limiter (``COURANT_MAX``) is lowered to that maximum; BARRIER says so on the screen only from the
+    commit ``bf0ce7d`` on (before, only in its log file).
 
     Args:
         config (dict): Configuration (see :func:`read_config`).
@@ -248,9 +255,16 @@ def check_config(config):
         list[str]: One message per problem (empty if there is none).
     """
     problems = []
-    if not _get(config, ("hydrodynamics", "tvd_limiter", "enabled")):
+    tvd = _get(config, ("hydrodynamics", "tvd_limiter", "enabled"))
+    if not tvd:
         problems.append("hydrodynamics.tvd_limiter.enabled is not true: BARRIER will only change the boundary "
                         "sections (the tide does not enter the channel)")
+    courant = _get(config, ("hydrodynamics", "courant_number"))
+    method = _get(config, ("hydrodynamics", "tvd_limiter", "method")) if tvd else None
+    top = COURANT_MAX.get(method, COURANT_MAX[None])
+    if isinstance(courant, (int, float)) and courant > top:
+        problems.append(f"hydrodynamics.courant_number {courant:g} is above the maximum of the limiter "
+                        f"({method or 'none'}: {top:g}): BARRIER runs with {top:g}")
     return problems
 
 

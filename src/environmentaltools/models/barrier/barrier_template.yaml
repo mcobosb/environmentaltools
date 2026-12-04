@@ -96,7 +96,7 @@ simulation:                     # config.yaml and boundary series of the base ca
   # kh: 100                     # dispersion (m2/s) where along_channel_data.csv has no kh (see parameters)
   # name: null                  # name of the run; null: the folder of the base case
   config: {}                    # any other option of BARRIER's config.yaml, with its structure, e.g.
-                                # {hydrodynamics: {manning_eta: true, surface_gradient_method: true}}
+                                # {hydrodynamics: {lateral_storage: true}} (to use the column Sf)
 base_report_dir: base_report    # geometry.png, geometry_report.xlsx, sections.csv, parameters.png, signatures,
                                 # copies of files edited by hand
 # The files of the base case belong to these sections: change the sections, not the files (an edited file is written

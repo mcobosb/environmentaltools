@@ -29,8 +29,7 @@ hydrodynamics:
   tvd_limiter:                        # keep it enabled: without it BARRIER does not change the interior of the channel
     enabled: true
     method: minmod
-    psi_formula: tseng
-    delta: 0.3
+    psi_formula: tseng                # entropy fix of the limiter (its delta is used only with garcia_navarro)
   dry_bed: true                       # wetting and drying of the sections
 
 transport:

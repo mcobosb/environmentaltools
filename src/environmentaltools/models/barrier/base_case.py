@@ -107,7 +107,7 @@ def new_base_case(case_dir, start, end, tide, discharge, salinity=36.0, river_sa
         output_variables (list[str] | None): Variables written (default :data:`OUTPUT_VARIABLES`, plus ``S``).
         name (str | None): Name of the run (default: the folder name).
         config (dict | None): Other options of BARRIER, merged into the ``config.yaml`` (same structure, e.g.
-            ``{"hydrodynamics": {"manning_eta": True}}``). The file is then written without the comments of the
+            ``{"hydrodynamics": {"lateral_storage": True}}``). The file is then written without the comments of the
             template (``config_template.yaml`` keeps them).
         overwrite (bool): Replace an existing ``config.yaml`` and series.
 
@@ -259,7 +259,7 @@ def prepare_simulation(project, force=False, verbose=True):
           tide: inputs/tide.csv
           discharge: inputs/discharge.csv
           salinity: 36.5
-          config: {hydrodynamics: {manning_eta: true}}
+          config: {hydrodynamics: {lateral_storage: true}}
 
     ``config`` of the section ``parameters`` (calibrated options of BARRIER) is merged into ``config``, and wins
     over it. The files are written again when either of them or a series file (size and date) changes, or when

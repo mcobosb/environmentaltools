@@ -567,7 +567,7 @@ arguments of :func:`new_base_case`):
                                            # to calibrate the levels)
      river_salinity: 0.6           # river water upstream (psu): a number or a csv (default 0)
      config:                       # any other option of BARRIER's config.yaml
-       hydrodynamics: {manning_eta: true}
+       hydrodynamics: {lateral_storage: true}   # use the column Sf
 
 .. code-block:: bash
 
@@ -1125,8 +1125,27 @@ Annex C. Key parameters and calibration
    * - Manning ``nmann``
      - ``along_channel_data``
      - Friction: damping and delay of the tide along the channel. First
-       parameter of the level calibration. ``manning_eta: true`` makes it vary
-       with the level.
+       parameter of the level calibration. The n BARRIER uses is the one of the
+       file, constant in each section, unless ``manning_eta`` or
+       ``murillo_condition`` change it (below).
+   * - ``manning_eta``
+     - ``hydrodynamics``
+     - n × a factor from 1.0 (level at 0 m or below) to 1.2 (level 1 m above
+       0 or more): more friction at high water. Up to the commit ``54fae65``
+       of BARRIER the factor took the water depth instead of the level, so it
+       was 1.2 in any section deeper than 1 m: a constant n 20 % above the
+       one of the file (friction × 1.44). A model calibrated with those builds
+       is reproduced, without them, with ``manning_eta: false`` and n × 1.2
+       (Guadalquivir 2008: within 7 mm).
+   * - ``murillo_condition``
+     - ``hydrodynamics``
+     - Stability: lowers n where it exceeds
+       n\ :sub:`crit` = 0.6·√(2 Rh\ :sup:`2/3` / (g Δx)), i.e. where the
+       section is shallow or far from its neighbours. At the end of the run
+       the screen says in how many sections and how much (from the commit
+       ``f7eae93``; e.g. Guadalquivir 2008, n = 0.025, sections every 200 m: 13
+       sections at low water, down to 0.945 × n). Before that commit a section
+       kept the lowest n of the run, usually that of the calm start.
    * - Storage factor ``Sf`` (≥ 1)
      - ``along_channel_data``
      - Lateral storage (marshes, side areas that store water without carrying
@@ -1144,7 +1163,12 @@ Annex C. Key parameters and calibration
    * - ``courant_number``
      - ``hydrodynamics``
      - Stability and run time. Lower it if the solution blows up (0.15 in the
-       Guadalquivir calibration).
+       Guadalquivir calibration). A value above the maximum of the limiter
+       (0.6 ``minmod``, ``vanleer``, ``vanalbada``; 0.4 ``roe``; 0.9 without
+       TVD) is lowered to it: ``prepare`` warns (:func:`check_config`), and
+       BARRIER says so on the screen from the commit ``bf0ce7d``. Without a
+       value BARRIER takes 0.9 × a safe value of the limiter (0.225 with
+       ``minmod``).
    * - ``tvd_limiter``
      - ``hydrodynamics``
      - Flux limiter (``minmod``, ``vanleer``…). Keep it enabled (see
@@ -1157,9 +1181,10 @@ Annex C. Key parameters and calibration
 **Calibration with the workflow.** Each trial is a row of the cases table, e.g.
 ``parameters.nmann_scale = 1.1`` or a ``kh`` profile by stretches,
 ``parameters.kh = [[0, 70], [17, 70], [19, 250]]``. With ``compare:
-reference`` every case is compared with a reference run (:func:`compare`: RMSE and maximum difference per variable and
-per section), and with ``observations`` with the **measurements** (step 11:
-the sheet ``summary`` puts the cases side by side).
+reference`` every case is compared with a reference run (:func:`compare`:
+RMSE and maximum difference per variable and per section), and with
+``observations`` with the **measurements** (step 11: the sheet ``summary``
+puts the cases side by side).
 
 A usual order: first levels (``nmann``, ``Sf``) without salinity
 (``simulation.salinity: null`` is faster), then salinity (``kh``,
@@ -1224,6 +1249,11 @@ written in a synced folder (Synology, OneDrive) or on ``/mnt/c`` from WSL. Set
 anything"**: a table was rounded on the way (Excel, ``float_format``).
 :func:`read_csv` / :func:`write_csv` keep every digit; do not round the
 geometry.
+
+**The n BARRIER uses is not the one of** ``along_channel_data``:
+``manning_eta`` and ``murillo_condition`` change it (`Annex C. Key parameters
+and calibration`_). With BARRIER builds older than the commit ``54fae65``,
+``manning_eta: true`` gives n × 1.2 in every section deeper than 1 m.
 
 **A new column of** ``along_channel_data`` **has no effect, or changes the
 wrong parameter**: BARRIER reads that file **by position**
