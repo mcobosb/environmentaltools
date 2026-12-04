@@ -253,9 +253,9 @@ Step 3. Check the installation with the idealised channel
 
 The project file ``barrier.yaml`` is the only file you edit from now on.
 Every option is explained in the file itself, in four blocks in the order of
-the work: **1 the model** (the base case: sections ``geometry`` and
-``simulation``), **2 the cases**, **3 the runs** and **4 the analysis**. The
-next steps fill them for your channel.
+the work: **1 the model** (the base case: sections ``geometry``,
+``parameters`` and ``simulation``), **2 the cases**, **3 the runs** and **4
+the analysis**. The next steps fill them for your channel.
 
 
 Step 4. Prepare your data
@@ -468,7 +468,7 @@ yours). What
    blow up at the mouth in the Guadalquivir.
 
 ``sections.csv`` gets the bed of each section, the axis position and the
-angles (:data:`GEOMETRY_COLUMNS`); step 7 adds the parameters to them to write
+angles (``GEOMETRY_COLUMNS``); step 7 adds the parameters to them to write
 ``along_channel_data.csv``.
 
 :Check: in ``geometry.png``, the sections in plan, the bed and the width
@@ -752,7 +752,7 @@ Step 10. Run the cases
 .. code-block:: bash
 
    python -m environmentaltools.models.barrier run my_estuary/barrier.yaml
-   python -m environmentaltools.models.barrier run my_estuary/barrier.yaml --case reference   # only some cases
+   python -m environmentaltools.models.barrier run my_estuary/barrier.yaml --case base_case   # only some cases
    python -m environmentaltools.models.barrier run my_estuary/barrier.yaml --again            # repeat finished ones
 
 The step ``run`` (:func:`run`) runs the cases without ``done.json``, one after
@@ -771,7 +771,7 @@ In block 3 of ``barrier.yaml``:
   synced folder (Synology, OneDrive) or on ``/mnt/c`` from WSL;
 - ``timeout_hours``: maximum run time per case.
 
-:Check: ``[1/2] reference: OK (0.03 min)`` on the screen for every case. A
+:Check: ``[1/2] base_case: OK (0.04 min)`` on the screen for every case. A
    failed case: open ``results/<case>/barrier_console.txt`` first, then
    `Annex D. Common problems`_; ``run`` goes on with the next case. The
    outputs are described in `Annex B. The outputs`_.
@@ -1155,14 +1155,14 @@ Annex C. Key parameters and calibration
        interior one.
 
 **Calibration with the workflow.** Each trial is a row of the cases table, e.g.
-``along_channel.nmann.scale = 1.1`` or a ``kh`` profile by stretches with
-``coordinate = km``. With ``compare: reference`` every case is compared with
-a reference run (:func:`compare`: RMSE and maximum difference per variable and
+``parameters.nmann_scale = 1.1`` or a ``kh`` profile by stretches,
+``parameters.kh = [[0, 70], [17, 70], [19, 250]]``. With ``compare:
+reference`` every case is compared with a reference run (:func:`compare`: RMSE and maximum difference per variable and
 per section), and with ``observations`` with the **measurements** (step 11:
 the sheet ``summary`` puts the cases side by side).
 
 A usual order: first levels (``nmann``, ``Sf``) without salinity
-(``transport.salinity.enabled: false`` is faster), then salinity (``kh``,
+(``simulation.salinity: null`` is faster), then salinity (``kh``,
 ``inflow_mixing_alpha``) with the calibrated hydrodynamics. When a stage is
 closed, its values go in the section ``parameters`` (step 7), so that the next
 stage starts from the calibrated model.
@@ -1206,8 +1206,10 @@ built for another system (e.g. a Linux build from WSL on macOS). The case is
 marked as failed and ``run`` goes on with the next one. Give one path per
 computer in ``executable`` (list) or set ``BARRIER_EXE``.
 
-**"No BARRIER executable"**: neither ``BARRIER_EXE``, ``executable`` nor
-``barrier`` on the ``PATH`` exist.
+**"BARRIER … executable not found (tried …)"**: neither ``BARRIER_EXE``,
+``executable`` nor ``barrier`` on the ``PATH`` exist; the message lists the
+paths tried. ``BARRIER_EXE=… does not exist``: the variable points to a wrong
+path.
 
 **"has NaN from t = … h on (the solution blew up)"**: lower
 ``courant_number``, enable ``dry_bed`` if sections dry out, check the geometry
@@ -1296,8 +1298,9 @@ seconds:
 .. literalinclude:: barrier_files/minimal_example.py
    :language: python
 
-Expected result (BARRIER, MacCormack build of November 2026): the tide reaches
-the head with a slight amplification (−1.06 to +1.16 m at km 10), the salinity stays
+Expected result (BARRIER, MacCormack build of November 2026): the tide of
+±1.00 m at the mouth grows slightly upstream (−1.06 to +1.16 m at km 10,
+−1.10 to +1.21 m at the head, km 19), the salinity stays
 between 0 and 36 psu, and the rougher case differs from the reference by up to
 8 cm in level (RMSE 4 cm) and 0.75 psu in salinity (RMSE)::
 

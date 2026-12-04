@@ -172,11 +172,14 @@ runs an idealised channel as it comes), in four blocks:
    ``simulation`` (``new_base_case``: period, tide, discharge, salinity), or
    brought from an existing model.
 2. **The cases**: the base case with changes, in an Excel table
-   (``cases_file``): one row per case and one column per change (e.g.
-   ``along_channel.nmann.scale``, ``hydrodynamics.courant_number``,
-   ``files.tides.csv``); an empty cell means "as in the base case".
+   (``cases_file``): one row per case and one column per change, named
+   after the keys of ``barrier.yaml`` (e.g. ``parameters.nmann_scale``,
+   ``simulation.courant_number``, ``config.<path in config.yaml>``); an
+   empty cell means "as in the base case".
 3. **The runs**: the executable and where the results go.
-4. **The analysis**: series at points, figures, comparison with a reference.
+4. **The analysis**, in three modes: ``extract`` (any variable at any point),
+   ``compare`` (pairs of runs) and ``observations`` (the cases against
+   measurements, to calibrate).
 
 Section ``x = 0`` is the upstream boundary and the last section is the mouth,
 so it works for any channel::
@@ -187,7 +190,7 @@ so it works for any channel::
     barrier.prepare_base(project)  # 1. the base case (sections geometry, parameters and simulation)
     barrier.prepare(project)       # 2. create/update the cases + overview to review them
     barrier.run(project)           # 3. run the cases without result
-    barrier.postprocess(project)   # 4. series at points, figures, comparison with a reference
+    barrier.postprocess(project)   # 4. extract, compare and observations
 
 or from the terminal: ``python -m environmentaltools.models.barrier all barrier.yaml``.
 Each step only does what is pending: a case changed in the list (or a changed
@@ -222,8 +225,14 @@ Step by step from scratch, from compiling BARRIER to analysing the results
    create_case
    run_case
    barrier_executable
-   postprocess_output
+   extract
+   extract_output
    load_points
+   compare_pairs
+   compare_with_observations
+   read_observations
+   station_sections
+   plot_observations
    read_config
    check_config
    input_files

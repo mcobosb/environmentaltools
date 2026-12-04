@@ -100,6 +100,7 @@ def read_cases_table(file_name, sheet_name=None):
       ``parameters: config`` of ``barrier.yaml``, e.g. ``config.transport.salinity.kh_discharge_exponent``.
 
     Advanced, any other change:
+
     - ``along_channel.<column>.<option>``: section parameters (``nmann``, ``kh``, ``Sf``, ``beta``) with the
       options of :func:`~environmentaltools.models.barrier.set_section_parameter`, e.g.
       ``along_channel.nmann.scale`` = 1.1, ``along_channel.kh.points`` = ``[[0, 10], [50000, 300]]``;

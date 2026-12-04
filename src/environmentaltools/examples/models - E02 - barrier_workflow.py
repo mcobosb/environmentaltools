@@ -12,12 +12,13 @@ file to edit:
    case (a folder with BARRIER's ``config.yaml`` and its CSV files) can be used instead, without those
    sections: check its cross-section tables once (step 0 below).
 2. **The cases**: ``cases.xlsx`` (``cases_file``), one row per case and one column per change of the
-   base case, e.g. ``along_channel.nmann.scale`` or ``hydrodynamics.courant_number``; an empty cell
-   means "as in the base case". ``new`` writes it with two examples and a legend (if it is missing, the
+   base case, named after the keys of ``barrier.yaml``, e.g. ``parameters.nmann_scale`` or
+   ``simulation.courant_number``; an empty cell means "as in the base case". ``new`` writes it with two examples and a legend (if it is missing, the
    first ``prepare`` does).
 3. **The runs**: the BARRIER executable (https://github.com/mcobosb/Barrier), in the project file or
    in the environment variable ``BARRIER_EXE``.
-4. **The analysis**: points, reference case and figures of ``postprocess``.
+4. **The analysis**, in three modes, each with its section: ``extract`` (any variable at any point),
+   ``compare`` (pairs of runs) and ``observations`` (the cases against measurements).
 
 Then run the steps, from Python (below) or from the terminal::
 
@@ -61,8 +62,9 @@ manifest = barrier.prepare(project)
 # 3. RUN: cases without result (results_dir/<case>/: NetCDF, log, screen output, done.json)
 log = barrier.run(project)
 
-# 4. POSTPROCESS: new results only (postprocess_dir/<case>/: timeseries.xlsx and figures of the points,
-#    the variable along the channel and, with a reference, the comparison with it)
+# 4. POSTPROCESS: new results only, one folder per mode in postprocess_dir: extract/<case>/ (timeseries.xlsx
+#    and figures of the points and of the variable along the channel), compare/<a>_vs_<b>.xlsx and .png,
+#    observations/ (observations.xlsx and the figures of each case against the measurements)
 summary = barrier.postprocess(project)
 print(summary)
 
