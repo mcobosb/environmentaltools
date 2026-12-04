@@ -38,14 +38,14 @@ transport:
     dispersion_kh: $kh                # m2/s, where along_channel_data.csv has no kh column (calibration parameter)
     beta: 0.00076                     # haline contraction (1/psu): density grows with salinity. BARRIER's default
                                       # is 0: the salt would not change the density nor the flow
-    boundary_conditions:              # a value, or a series in 'file' (seconds since start_date, psu). The series
-                                      # is read only by BARRIER since the commit 994d6db (Nov 2026); older builds
-                                      # ignore 'file' without a warning and keep 'value' (here, the series mean)
-      upstream:
-        type: 1                       # 1: fixed value (river water); 0: free
+    boundary_conditions:              # a value, or a series in 'file' (seconds since start_date, psu), that enters
+                                      # with inflow; with outflow the salinity leaves as it is (BARRIER has no
+                                      # other behaviour: its 'type' key has no effect). The series is read only by
+                                      # BARRIER since the commit 994d6db (Nov 2026); older builds ignore 'file'
+                                      # without a warning and keep 'value' (here, the series mean)
+      upstream:                       # river water
         value: $river_salinity        # psu
         file: $river_salinity_file
-      downstream:
-        type: ocean                   # sea water entering on the flood
+      downstream:                     # sea water, entering on the flood
         value: $ocean_salinity        # psu
         file: $ocean_salinity_file
