@@ -4,6 +4,7 @@ All relevant project updates are documented here:
 
 ## [Unreleased]
 ### Added
+- BARRIER guide, annex G: every key of BARRIER's `config.yaml` with its default, what it does and its notes, as in BARRIER `d8d37a2` (branch `fix/config-options`), taken from its code and, for hydrodynamics and salinity, checked with runs (keys that are required, keys without effect, `flow` start that blows up, Courant limits); the guide, `config_template.yaml` and `new_base_case` point to it instead of `src/yaml_reader.cpp` (potinar)
 - `models.barrier.check_config` (and so `prepare` and `new_base_case`) warns when `hydrodynamics.courant_number` is above the maximum of the TVD limiter (`COURANT_MAX`: 0.6 minmod, vanleer, vanalbada; 0.4 roe; 0.9 without TVD), which BARRIER lowers to that maximum and, before its commit `bf0ce7d`, said only in its log file (potinar)
 - `models.barrier.plot_geometry_zoom`: each section drawn whole in grey (to the top of its table) under its wet line at `check_level` in blue, so that a short blue line is not taken for a short section; the reaches are chosen by the warnings only when these are not common (≤ 10 % of the sections; open ends in wide marshes put all four reaches together) (potinar)
 - `models.barrier`: the project template lists every option of each geometry type (`prismatic`, `dem`, `files`, one block each) and of `simulation`, required ones marked `(*)` and the rest with their default; a test checks that they match the arguments of `prismatic_geometry`, `build_geometry`, `geometry_from_files` and `new_base_case` (potinar)

@@ -655,8 +655,8 @@ key of a section of ``barrier.yaml``, ``<section>.<key>``:
    * - ``executable``
      - Name of a build of ``executables`` (block 3), or a path.
    * - ``config.<path in config.yaml>``
-     - Any option of BARRIER, as under ``config`` of the sections
-       ``simulation`` and ``parameters``, e.g.
+     - Any option of BARRIER (`Annex G. Every option of config.yaml`_), as
+       under ``config`` of the sections ``simulation`` and ``parameters``, e.g.
        ``config.transport.salinity.boundary_conditions.downstream.inflow_mixing_alpha``.
        Not in the template: add the column to the right when a case needs
        it. An option of a particular build (e.g.
@@ -1019,8 +1019,8 @@ results). :func:`input_files` lists the files named by a ``config.yaml``.
        (``transport.salinity...``)
      - A constant (``value``) or a series file (``file``: ``seconds, psu``;
        read only by BARRIER from the commit ``994d6db`` on);
-       ``initial_file`` for a non-uniform initial state (read, but not used,
-       by the builds of November 2026: the run starts fresh).
+       ``initial_file`` is read but not used: the salinity starts at 0
+       (BARRIER warns from ``d8d37a2``).
    * - Temperature, heat flux, sediment (``transport.temperature``,
        ``transport.sediment``)
      - Series and properties files (only if those modules are enabled).
@@ -1032,8 +1032,8 @@ and warns if it starts after the start of the run::
     start = barrier.start_date(barrier.read_config("base_case"))
     barrier.write_series(tide, "base_case/tides.csv", start=start, names=("time_seconds", "level_m"))
 
-**The** ``config.yaml``. Main sections (every option in the BARRIER
-repository, ``src/yaml_reader.cpp``):
+**The** ``config.yaml``. Main sections (every option, its default and what it
+does: `Annex G. Every option of config.yaml`_):
 
 - ``run``: ``name``, ``start_date``, ``end_date`` (or ``duration`` in s),
   ``timestep`` (output interval, s), ``output_variables`` (a list or ``full``),
@@ -1353,3 +1353,332 @@ the raster and the section lines of the Guadalquivir (806 sections) it
 reproduces its geometry exactly (all 262 292 rows) and its smoothed geometry
 to 1e-10; a geometry built from a synthetic DEM of a 20 km S-shaped channel
 runs in BARRIER with the tide entering the whole channel.
+
+
+Annex G. Every option of config.yaml
+------------------------------------
+
+Every key BARRIER reads from its ``config.yaml``, as in BARRIER ``d8d37a2``
+(branch ``fix/config-options``, December 2026, which contains every earlier
+branch), taken from ``src/yaml_reader.cpp`` and the code that uses each key.
+The keys of salinity and hydrodynamics were also checked with runs (an
+idealised channel and the Guadalquivir 2008 base case); those of temperature
+only in the code. The workflow writes the usual ones
+(:func:`new_base_case`); any other goes under ``config`` of the sections
+``simulation`` and ``parameters`` or in a ``config.<path>`` column of the cases
+table.
+
+A key BARRIER does not know is ignored without a warning (a typo included).
+The keys that are read but have no effect say so on the screen (in
+``barrier_console.txt``). Paths are relative to the ``config.yaml``; an empty
+value or ``null`` is no file.
+
+**run**
+
+.. list-table::
+   :header-rows: 1
+   :widths: 22 12 36 30
+
+   * - Key
+     - Default
+     - What it does
+     - Notes
+   * - ``name``
+     - —
+     - Name of the output: ``<name>_barrier_sim_….nc`` and ``<name>.log``
+     - The workflow gives the name of the case
+   * - ``start_date``
+     - —
+     - Start of the run
+     - Required, as ``YYYY-MM-DDTHH:MM:SS``: a date without the time is
+       ignored without a warning, and the run then stops (``end_date requires
+       start_date``)
+   * - ``end_date`` or ``duration``
+     - —
+     - End of the run, as ``start_date``; or its length in s
+     - One of the two is required; with both, ``duration`` is used
+   * - ``timestep``
+     - —
+     - Interval between outputs (s)
+     - Required (without it BARRIER fails). It is also the longest
+       computational step
+   * - ``output_variables``
+     - —
+     - Variables written: a list (`Annex B. The outputs`_) or ``full``
+       (``A, Ap, Ac, Q, Qp, Qc, Rh, B, eta, level, rho, U, c, S, T, Qb, Qs,
+       Qt, xl, xr, xl_utm_x, xl_utm_y, xr_utm_x, xr_utm_y, n, Kh``)
+     - Without it the run writes no variable of ``(time, x)``; ``n``, ``Sf``
+       and ``Kh`` are written always
+   * - ``log_level``
+     - 0
+     - 0: no log file; 1: hourly statistics and warnings; 2: detailed
+       diagnostics; 3: every time step in the NetCDF
+     - 3 is very slow and BARRIER waits 5 s before starting
+   * - ``continue_simulation``, ``continue_netcdf_path``
+     - false, —
+     - Start from the last state of a previous output (hot start)
+     - Not checked with a run
+
+**geometry**
+
+.. list-table::
+   :header-rows: 1
+   :widths: 22 12 36 30
+
+   * - Key
+     - Default
+     - What it does
+     - Notes
+   * - ``along_channel_file``
+     - —
+     - One row per section (`Annex A. BARRIER files`_)
+     - Required; read by position
+   * - ``cross_sections_file``
+     - —
+     - The tables of each section against the depth
+     - Required
+
+**hydrodynamics**
+
+.. list-table::
+   :header-rows: 1
+   :widths: 22 12 36 30
+
+   * - Key
+     - Default
+     - What it does
+     - Notes
+   * - ``initial_conditions.type``
+     - —
+     - ``calm``: water at rest at 0 m. ``elevation``: water at 0 m with the
+       discharge of uniform flow (Manning and the bed slope)
+     - Required (without it the configuration is not read and BARRIER ends
+       with code 0). ``flow`` does not work: the initial discharge is 0, the
+       run blows up (BARRIER warns). ``elevation`` runs, not validated
+   * - ``boundary_conditions.upstream.type``
+     - ``free``
+     - ``free``, ``reflective``, ``elevation`` (level) or ``discharge``
+     - The workflow: ``discharge``
+   * - ``boundary_conditions.downstream.type``
+     - ``free``
+     - ``free``, ``reflective`` or ``elevation``
+     - The workflow: ``elevation``
+   * - ``boundary_conditions.*.file``, ``.value``
+     - —, 0
+     - The series (s since ``start_date``, value) or a constant
+     -
+   * - ``forcing.tributaries_file``
+     - —
+     - Tributaries (:func:`write_tributaries`); also ``lateral_inflows``
+     - The section ``forcing`` is required, even empty
+   * - ``courant_number``
+     - automatic
+     - Courant number of the computational step
+     - Largest: 0.6 ``minmod``, ``vanleer``, ``vanalbada``; 0.4 ``roe``; 0.9
+       without TVD (a larger one is lowered, with a warning). Without it,
+       0.9 × a safe value: 0.225 with ``minmod``
+   * - ``tvd_limiter.enabled``
+     - false
+     - TVD scheme
+     - Keep it ``true``: without it the interior of the channel is not
+       computed
+   * - ``tvd_limiter.method``
+     - —
+     - ``minmod``, ``roe`` (Superbee), ``vanleer`` or ``vanalbada``
+     - Give it: without it (or unknown) no limiter function is applied
+       (BARRIER warns)
+   * - ``tvd_limiter.transport_method``
+     - as ``method``
+     - Limiter of salinity and temperature; ``none``/``upwind``: first order
+     -
+   * - ``tvd_limiter.psi_formula``, ``.delta``
+     - ``tseng``, 0
+     - Entropy fix: ``tseng`` or ``garcia_navarro`` (constant ``delta``)
+     - ``delta`` is used only with ``garcia_navarro``
+   * - ``dry_bed``
+     - false
+     - Wetting and drying of the sections
+     - Adds ``_DRY`` to the name of the output
+   * - ``lateral_storage``
+     - false
+     - Uses the column ``Sf`` (also ``{enabled: true}``)
+     - Without it ``Sf`` is ignored
+   * - ``manning_eta``
+     - false
+     - n × 1.0 (level at 0 m or below) to 1.2 (1 m above 0 or more)
+     - Before ``54fae65``: × 1.2 in any section deeper than 1 m (`Annex C. Key
+       parameters and calibration`_)
+   * - ``murillo_condition``
+     - false
+     - Lowers n where it exceeds the stability limit
+       n\ :sub:`crit` = 0.6·√(2 Rh\ :sup:`2/3` / (g Δx))
+     - Says at the end where and how much. Before ``f7eae93`` the lowest n of
+       the run was kept
+   * - ``source_term_balance``
+     - false
+     - Bed slope and friction averaged with the neighbour section (upwind)
+       instead of local values
+     -
+   * - ``surface_gradient_method``
+     - false
+     - TVD decomposition with the gradient of the free surface instead of the
+       area
+     - BARRIER warns that it may oscillate where the geometry changes abruptly
+   * - ``conservative_upstream``
+     - false
+     - Discharge boundary that conserves the mass (area by continuity, no TVD
+       flux next to the boundaries)
+     - From ``ed3c07b``
+   * - ``beta_coefficient``
+     - false
+     - No effect (BARRIER warns)
+     - The momentum coefficient β is the column ``beta``
+
+**transport.salinity**
+
+.. list-table::
+   :header-rows: 1
+   :widths: 22 12 36 30
+
+   * - Key
+     - Default
+     - What it does
+     - Notes
+   * - ``enabled``
+     - false
+     - Salinity transport
+     - The salinity starts at 0 everywhere: spin-up
+   * - ``dispersion_kh``
+     - 0
+     - Longitudinal dispersion Kh (m²/s) where ``along_channel_data.csv`` has
+       no ``kh``
+     - The workflow: 100
+   * - ``beta``
+     - 0
+     - Haline contraction (1/psu): the density grows with the salinity
+     - With 0 the salt does not change the flow. The workflow: 0.00076
+   * - ``baroclinic``
+     - true
+     - Baroclinic term (density gradient) in the momentum equation
+     - ``false``: the same as ``beta: 0``. From ``40827cf`` (before, no
+       effect)
+   * - ``boundary_conditions.upstream`` / ``.downstream``: ``value``, ``file``
+     - 0, —
+     - Salinity (psu) that enters with inflow: a constant or a series (s since
+       ``start_date``, psu). With outflow the salinity leaves as it is
+     - ``file`` from ``994d6db``. The salinity of the run is bounded by the
+       highest sea salinity (from ``a35706b``)
+   * - ``boundary_conditions.downstream.inflow_mixing_alpha``
+     - 1
+     - Salinity entering on the flood: α·S\ :sub:`sea` + (1 − α)·S\ :sub:`interior`
+     - Between 0 and 1
+   * - ``boundary_conditions.*.type``
+     - —
+     - No effect (BARRIER warns)
+     - The boundary always behaves as described above
+   * - ``kh_discharge_exponent`` (m), ``kh_reference_discharge`` (Q\ :sub:`ref`),
+       ``kh_discharge_window_hours``, ``kh_discharge_max``
+     - 0, 0, 168, 0
+     - Kh(x, t) = Kh(x)·(Q\ :sub:`m`/Q\ :sub:`ref`)\ :sup:`m`, Q\ :sub:`m` the
+       mean upstream discharge over the window, capped at
+       ``kh_discharge_max`` (0: no cap)
+     - Off with ``m = 0``. From ``bb0524d`` and ``bd35834``
+   * - ``initial_file``
+     - —
+     - Read but not used (BARRIER warns)
+     - A warm start: ``run.continue_simulation``
+
+**transport.temperature** (from the code, not checked with runs)
+
+.. list-table::
+   :header-rows: 1
+   :widths: 22 12 36 30
+
+   * - Key
+     - Default
+     - What it does
+     - Notes
+   * - ``enabled``
+     - false
+     - ``true``: temperature transport; ``given``: the temperature of
+       ``given_file`` (or ``file``) imposed, not transported
+     -
+   * - ``dispersion_kh``, ``beta``
+     - 0, 0
+     - Thermal dispersion (m²/s); thermal expansion (1/°C)
+     -
+   * - ``boundary_conditions.upstream.type``
+     - 0
+     - 0 free; 1 constant (``value``); 2 series (``file``); 3 0-D reservoir
+       model (``file``, ``offset_beta``: inflow temperature = air + offset,
+       ``inflow_water_effect_kQ``)
+     - ``atmospheric_exchange_kA``: no effect (BARRIER warns)
+   * - ``boundary_conditions.downstream``: ``type``, ``value``, ``file``
+     - 0, 0, —
+     - As upstream
+     -
+   * - ``heat_flux.heat_flux_file``
+     - —
+     - Meteorological forcing of the surface heat flux
+     -
+   * - ``heat_flux.cs``, ``.cl``
+     - 1.3e-3, 1.3e-3
+     - Bulk coefficients of sensible and latent heat
+     -
+   * - ``heat_flux.latitude``, ``.cloud_cover``
+     - 36.5, 0.2
+     - For the radiation (degrees N; fraction of sky)
+     -
+   * - ``heat_flux.reservoir_depth``
+     - 5
+     - Depth of the 0-D reservoir model (m)
+     -
+   * - ``heat_flux.calculate_rh_from_temperature``
+     - false
+     - Relative humidity from the temperature (FAO-56)
+     -
+   * - ``initial_file``
+     - —
+     - Read but not used (BARRIER warns)
+     -
+
+**transport.sediment and transport.density**
+
+.. list-table::
+   :header-rows: 1
+   :widths: 22 12 36 30
+
+   * - Key
+     - Default
+     - What it does
+     - Notes
+   * - ``sediment.enabled``, ``.properties_file``, ``.equation``
+     - false, —, 0
+     - Not computed in this version: ``Qb``, ``Qs`` and ``Qt`` stay 0
+       (BARRIER warns)
+     - The routine of the module is not called
+   * - ``density.enabled``
+     - false
+     - No effect (BARRIER warns): the density follows the salinity and the
+       temperature
+     - Before ``10c1541``, ``true`` crashed without a sediment file
+
+**smoothing**
+
+.. list-table::
+   :header-rows: 1
+   :widths: 22 12 36 30
+
+   * - Key
+     - Default
+     - What it does
+     - Notes
+   * - ``bathymetry.enabled``, ``.num_passes``, ``.alpha``
+     - false, 1, 0.25
+     - Smooths the bed of the sections once, before the run
+     - The workflow smooths the tables instead (``geometry.smooth``)
+   * - ``regularization.enabled``, ``.num_passes``, ``.alpha``
+     - false, 1, 0.25
+     - Smooths the solution after every step
+     - Without it BARRIER still smooths the steps it judges extreme (marked
+       ``*`` in the log)

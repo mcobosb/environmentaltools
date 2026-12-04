@@ -149,7 +149,7 @@ def new_base_case(case_dir, start, end, tide, discharge, salinity=36.0, river_sa
             print(f"Warning: {msg} (set in 'config')")
         text = ("# BARRIER configuration of a base case, written by environmentaltools.models.barrier.new_base_case\n"
                 "# with extra options. The starting options, commented: environmentaltools/models/barrier/"
-                "config_template.yaml; every option of BARRIER: src/yaml_reader.cpp of its repository\n"
+                "config_template.yaml; every option of BARRIER: annex G of the BARRIER guide\n"
                 + yaml.safe_dump(merged, sort_keys=False, allow_unicode=True))
 
     case_dir.mkdir(parents=True, exist_ok=True)

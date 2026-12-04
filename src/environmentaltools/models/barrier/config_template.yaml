@@ -1,6 +1,6 @@
 # BARRIER configuration of a base case, written by environmentaltools.models.barrier.new_base_case.
 # Edit it as needed; the cases of a project are this base case plus the changes of their row.
-# Every option: https://github.com/mcobosb/Barrier (src/yaml_reader.cpp).
+# Every option, its default and what it does: annex G of the BARRIER guide of environmentaltools.
 run:
   name: "$name"
   start_date: "$start_date"
