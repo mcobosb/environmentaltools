@@ -286,6 +286,13 @@ def smooth_sections(cs, sigma, level_step=0.05):
     bed is the weighted mean of the beds; the area of deeper neighbours below it is discounted. The banks are the
     smoothed centre ± ``B / 2``.
 
+    The filter moves area from one section to its neighbours (within ±3 sigma) and keeps the volume of each reach,
+    so a single section can end up with twice or half its own area: a section that crosses the entrance of a marsh
+    takes all the marsh at that level, and its neighbours share it after smoothing. In the Guadalquivir (sigma 500 m,
+    sections every 200 m) single sections doubled while the volume of each reach (mouth, marshes, whole channel)
+    changed by less than 1 % below 2 m and 5 m. A smoothed table is the mean of its surroundings; where a place needs
+    its own area, use a smaller sigma.
+
     Args:
         cs (pd.DataFrame): Cross-section tables (:data:`~environmentaltools.models.barrier.CROSS_SECTION_COLUMNS`).
         sigma (float): Standard deviation of the filter (m along the channel); 0 or None returns the tables as they

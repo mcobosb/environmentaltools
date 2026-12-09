@@ -464,6 +464,43 @@ yours). What
    one section to the next and BARRIER answers with a saw-tooth mean level; in
    the Guadalquivir ``smooth = 500`` m (sections every 130–200 m) removed it
    and changed the tidal volume by −0.4 %.
+
+   The smoothing moves area from one section to its neighbours, within about
+   three times ``smooth`` (1.5 km with 500 m), and keeps the volume of each
+   reach. So one section can end up with twice or half the area it has in
+   the DEM: when a section crosses the entrance of a marsh or a floodplain,
+   it alone takes all the area of the marsh, and the smoothing shares that
+   area with the sections next to it. In the Guadalquivir (``smooth = 500``):
+
+   .. list-table::
+      :header-rows: 1
+      :widths: 34 33 33
+
+      * - Reach
+        - Volume below 2 m
+        - Volume below 5 m
+      * - Whole channel
+        - −0.5 %
+        - −0.0 %
+      * - Last 3 km (mouth)
+        - −1.0 %
+        - −0.7 %
+      * - km 11–17 (marsh entrances)
+        - −0.5 %
+        - −0.5 %
+
+   while single sections changed much more: at the mouth, km 0.8, from
+   10 000 to 21 000 m² at 5 m (a floodplain opens at 5 m between km 2.4 and
+   km 1.0), and at km 15.6, from 13 600 to 8 800 m² at 2 m (the entrance of a
+   marsh, 10 km wide at that level, shared with its neighbours). The
+   smoothing also removes noise of the DEM (km 92.6: 142 m² between 485 and
+   240 m², 380 m² after smoothing).
+
+   Read the table of a smoothed section as the mean of its surroundings, not
+   as the profile at that line. For BARRIER this is what matters: the water
+   that each reach stores and lets through with the tide. If a place needs
+   its own area (a dock, the entrance of a marsh, a narrowing), use a smaller
+   ``smooth``, and compare ``geometry_report.xlsx`` with and without it.
 5. :func:`copy_downstream` (``downstream_copies``): the last sections copied
    from the one before them. A bed slope in the last sections made BARRIER
    blow up at the mouth in the Guadalquivir.
@@ -1272,6 +1309,13 @@ column in that order.
 **The banks are in the wrong place**: BARRIER places them at
 ``xutm + |xl|·cos(AngMi)`` (left bank looking downstream): the axis must run
 inside the channel (step 4).
+
+**A section has twice (or half) the area it has in the DEM**: the tables
+are smoothed along the channel (``smooth``, step 6). The smoothing shares the
+area of a marsh or floodplain, taken by the one section that crosses its
+entrance, with the sections around it, and keeps the volume of each reach
+(within 1 % in the Guadalquivir, while single sections doubled). Nothing to
+fix unless a place needs its own area: then a smaller ``smooth``.
 
 **The interpolation of the geometry jumps between depths**: the cross-section
 tables are not monotonic. :func:`check_cross_sections` lists the violations,
