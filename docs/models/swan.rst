@@ -127,28 +127,51 @@ Every command of the steps is ``python -m environmentaltools.models.swan
 Step 1. Compile SWAN
 --------------------
 
-:You need: on macOS and Linux/WSL, a Fortran compiler (gfortran), ``make`` and
-   ``perl``; on Windows, nothing to compile.
+:You need: on macOS, conda (e.g. `Miniforge <https://github.com/conda-forge/miniforge>`_);
+   on Linux/WSL, a Fortran compiler (gfortran), ``make`` and ``perl``; on
+   Windows, nothing to compile.
 :You get: the executable ``swan.exe`` (``swan_omp.exe`` on Windows).
 
-**macOS and Linux/WSL.** Compile it from the source code of the SWAN website,
-once per computer::
+**macOS.** The compiler, ``make`` and ``perl`` come in a conda environment of
+their own, without administrator rights and without touching the system.
+Create it once per computer::
 
-    # macOS
-    brew install gcc                                  # gfortran
-    # Ubuntu / WSL
-    sudo apt-get install build-essential gfortran perl
+    mamba create -n swan-build -c conda-forge fortran-compiler make perl
 
+Then download the source code of the SWAN website and compile it, with the
+environment active::
+
+    conda activate swan-build
     curl -LO https://swanmodel.sourceforge.io/download/zip/swan4151.tar.gz
     tar xzf swan4151.tar.gz && cd swan4151
     make config                                       # writes macros.inc for this computer
-    make omp                                          # OpenMP build (make ser: one thread); ~1 min
-    # the executable is swan.exe (also on macOS and Linux)
+    make omp LIBS_OMP=                                # OpenMP build (make ser: one thread); ~30 s
+    conda deactivate
+    # the executable is swan.exe
 
-On a Mac with Apple silicon (November 2026, gcc 16.2) it compiles without
-errors in under a minute. The executable needs the gcc libraries of the
-computer it was built on (``libquadmath``): build it again if gcc is removed or
-upgraded, and use one build per computer.
+- ``LIBS_OMP=`` removes the option ``-static-libgcc`` that ``make config``
+  writes on macOS: with it, the linker looks for a static OpenMP library that
+  conda does not have (``ld: file not found: libgomp.a``).
+- The executable keeps the path to the libraries of the environment
+  (``libgfortran``, ``libomp``): it runs without activating the environment,
+  but do not remove the environment.
+- **Not with Homebrew**: it works (``brew install gcc``, then ``make config``
+  and ``make omp``), but the executable depends on the gcc of the whole
+  computer and breaks when Homebrew upgrades or removes it.
+
+**Linux/WSL.** The system packages, then the same commands::
+
+    sudo apt-get install build-essential gfortran perl
+    curl -LO https://swanmodel.sourceforge.io/download/zip/swan4151.tar.gz
+    tar xzf swan4151.tar.gz && cd swan4151
+    make config && make omp
+
+Use one build per computer: a binary built on WSL/Linux does not run on macOS
+and vice versa.
+
+Checked on macOS (Apple silicon) on 2026-12-09: a new environment (gfortran
+15.3 of conda-forge), compiled with OpenMP in 30 s; step 3 runs, every grid
+converges and the results are the same as with a build of Homebrew's gcc.
 
 **Windows.** Either the ``swan_omp.exe`` that ships with Delft3D 4 (under
 ``…\x64\swan\bin`` or ``kernels\x64\bin``; the one used to validate the module)
