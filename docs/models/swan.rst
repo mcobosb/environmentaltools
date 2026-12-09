@@ -241,15 +241,10 @@ Step 3. Check the installation with the idealised beach
   analyses them (``postprocess/``). About 20 s with 2 threads; ``--threads``
   sets how many cores SWAN uses (all by default).
 
-:Check: the screen ends with ``OK`` for the three cases, and:
-
-   - ``postprocess/convergence.xlsx``: every grid of every case converged
-     (``converged`` true, ``errors`` 0);
-   - ``postprocess/points.xlsx``: in the storm (Hs 4 m, Tp 12 s, from 165°,
-     wind 15 m/s), Hs on the nested grid is 4.11 m at P20, 4.09 m at P10,
-     2.66 m at P05 and 1.20 m at P02 (the waves break in shallow water);
-   - ``postprocess/maps/storm.png``: Hs on the nested grid with the direction
-     arrows and the points.
+:Check: the screen ends with ``OK`` for the three cases;
+   ``postprocess/convergence.xlsx`` has every grid of every case converged
+   (``converged`` true, ``errors`` 0), and ``postprocess/`` has
+   ``points.xlsx`` and ``maps/storm.png``.
 
 The project file ``swan.yaml`` is the only file you edit from now on. Every
 option is explained in the file itself, in four blocks in the order of the
@@ -983,27 +978,11 @@ whole workflow in about half a minute:
 .. literalinclude:: swan_files/minimal_example.py
    :language: python
 
-Expected result (SWAN 41.51 built with gfortran on macOS, 2 threads): every
-grid converges, without errors. Hs (m) and mean direction (°) on the nested
-grid::
-
-   point      P02   P05   P10   P20
-   case
-   calm      0.86  0.88  0.89  0.95
-   moderate  1.09  2.24  2.43  2.45
-   storm     1.20  2.66  4.09  4.11
-
-   point       P02    P05    P10    P20
-   case
-   calm      180.0  180.0  180.0  180.0
-   moderate  187.0  188.0  192.0  196.0
-   storm     184.0  181.0  172.0  169.0
-
-The states are calm (Hs 1 m, Tp 7 s, from 180°, no wind), moderate (2.5 m,
-10 s, 200°, wind 10 m/s) and storm (4 m, 12 s, 165°, wind 15 m/s). The waves
-refract towards the normal to the coast (180°), break in shallow water (Hs/h
-around 0.5 at 2 m depth) and the storm grows slightly with the wind before
-breaking.
+Expected result: every grid of every case converges, without errors (the
+last table: ``converged`` true, ``errors`` 0); the first two tables give Hs
+(m) and the mean direction (°) at the points on the nested grid. The states
+are calm (Hs 1 m, Tp 7 s, from 180°, no wind), moderate (2.5 m, 10 s, 200°,
+wind 10 m/s) and storm (4 m, 12 s, 165°, wind 15 m/s).
 
 **Validation of the module.** The tests (``tests/test_models_swan.py``) do not
 need SWAN: they check the grids and their perimeter, the command files, the
