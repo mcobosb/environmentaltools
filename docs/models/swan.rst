@@ -113,7 +113,7 @@ The steps at a glance
    * - 11
      - `Step 11. Analyse the results`_
      - ``postprocess``
-     - ``convergence.xlsx``, ``points.xlsx``, maps
+     - ``convergence.xlsx``, ``extract/`` (``points.xlsx``, maps), ``compare/``
    * - 12
      - `Step 12. Change something and run again`_
      - the same steps, or ``all``
@@ -243,7 +243,7 @@ Step 3. Check the installation with the idealised beach
 
 :Check: the screen ends with ``OK`` for the three cases;
    ``postprocess/convergence.xlsx`` has every grid of every case converged
-   (``converged`` true, ``errors`` 0), and ``postprocess/`` has
+   (``converged`` true, ``errors`` 0), and ``postprocess/extract/`` has
    ``points.xlsx`` and ``maps/storm.png``.
 
 The project file ``swan.yaml`` is the only file you edit from now on. Every
@@ -536,7 +536,7 @@ Step 8. Define the cases
 
 **States with a date** (``time``: the column of dates, in any format pandas
 reads): every state is an instant of a series, so the results at the points
-form a time series (``points.xlsx`` and :func:`read_points` have a column
+form a time series (``extract/points.xlsx`` and :func:`read_points` have a column
 ``time``). Without ``id`` the states are named after their date
 (``20210110T0300``), and the case folders sort in time. Use it to run every
 hour of a short series (a storm) as it is.
@@ -666,42 +666,64 @@ Step 11. Analyse the results
 ----------------------------
 
 :You need: the results of step 10.
-:You get: in ``postprocess/``: ``points.xlsx``, ``convergence.xlsx`` and the
-   maps of the cases you choose.
+:You get: in ``postprocess/``: ``convergence.xlsx`` and one folder per mode
+   with a section in block 4: ``extract/`` (``points.xlsx`` and the maps of
+   the cases you choose) and ``compare/`` (variants against a reference).
 
-Choose the maps to draw in block 4 of ``swan.yaml``:
+Block 4 of ``swan.yaml`` has one section per mode; a mode without its section
+is not done:
 
 .. code-block:: yaml
 
-   postprocess:
+   extract:                  # the results of every case
+     # grids: null           # grids of points.xlsx (null: all of them)
+     # format: xlsx          # or csv, for thousands of cases
      maps:
        cases: [storm]        # a state without variant stands for that state in every active variant
        quantity: null        # hs, tps, dir… (null → the first saved quantity)
+
+   compare:                  # variants against a reference
+     reference: base         # every active variant against this one
+     # pairs: [[komen1, base]]
+     # quantities: [hs, tps, dir]
+     # maps: {cases: [storm], quantity: hs}   # maps of the difference
 
 .. code-block:: bash
 
    python -m environmentaltools.models.swan postprocess my_coast/swan.yaml
 
-The step ``postprocess`` (:func:`postprocess`) only does what is pending: the
-tables when there are new results or the ``outputs`` changed, a map when its
-case was run again or the ``outputs`` or block 4 changed (``--again``: all of
-them anyway). Other changes of ``swan.yaml`` leave them as they are. It
-writes:
+The step ``postprocess`` (:func:`postprocess`) only does what is pending: a
+mode again when there are new results or its section or ``outputs`` changed,
+a map when its cases were run again (``--again``: all of them anyway). Other
+changes of ``swan.yaml`` leave them as they are. It writes:
 
-- ``points.xlsx``: every finished case × grid × point, with the output
-  quantities and the sea state of the case (:func:`read_points`);
-- ``convergence.xlsx``: one row per case and grid with the accuracy reached,
-  the iterations, the errors and warnings of ``PRINT`` and the minutes
-  (:func:`summary`);
-- ``maps/<case>.png``: the maps of the cases of ``maps: cases``
+- ``convergence.xlsx`` (always): one row per case and grid with the accuracy
+  reached, the iterations, the errors and warnings of ``PRINT`` and the
+  minutes (:func:`summary`);
+- ``extract/points.xlsx``: every finished case × grid × point, with the
+  output quantities, the sea state of the case and its date when the states
+  have one (:func:`read_points`);
+- ``extract/maps/<case>.png``: the maps of the cases of ``maps: cases``
   (:func:`plot_case_maps`; :func:`map_cases` lists them), on the coordinates
-  of the grid, land and dry nodes blank.
+  of the grid, land and dry nodes blank;
+- ``compare/<a>_vs_<b>.xlsx``: every active variant ``a`` against the
+  reference ``b`` (and the ``pairs``, :func:`compare_pairs`), sea state by
+  sea state and point by point, on the finest grid of each point: the sheet
+  ``summary`` (per point and quantity: the largest difference and its state,
+  the mean and the largest relative difference) and the sheet ``cases``
+  (:func:`compare_variants`);
+- ``compare/<a>_vs_<b>.png``: ``a`` against ``b``, one panel per quantity, a
+  marker per state and point and the 1:1 line (:func:`plot_compare`): a change
+  that only matters in some states (storms, a direction) shows up there;
+- ``compare/maps/<a>_vs_<b>_<state>.png``: maps of ``a − b`` for the states
+  of ``compare: maps`` (:func:`plot_compare_maps`).
 
 :Check: **first** ``convergence.xlsx``: every grid ``converged`` with
    ``errors`` 0 (calm states, Hs ~0.2 m, often use up the iterations without
    reaching the required percentage; their results are usually fine). Then
-   ``points.xlsx`` and the maps: the waves turn towards the coast and break in
-   shallow water.
+   ``extract/points.xlsx`` and the maps: the waves turn towards the coast and
+   break in shallow water. In ``compare/``, the summary first: which points
+   and states a variant changes, and by how much.
 
 **Anything else, from Python.** Comparing with measurements is done outside
 the workflow: :func:`read_points` gives every case × grid × point with its sea
@@ -970,7 +992,7 @@ links are through tables:
   (:doc:`environmentaltools.download <../download>`: ERA5, Copernicus Marine),
   reduced to the cases with
   :func:`~environmentaltools.temporal.maximum_dissimilarity_algorithm`.
-- **Downstream of SWAN (series at the coast).** ``points.xlsx`` gives the
+- **Downstream of SWAN (series at the coast).** ``extract/points.xlsx`` gives the
   propagated state of every case at every point; the whole series at a point is
   rebuilt from the cases with radial basis functions
   (:func:`~environmentaltools.temporal.reconstruction`). The

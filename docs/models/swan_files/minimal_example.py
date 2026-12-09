@@ -17,7 +17,7 @@ swan.new_project("ideal_beach")                                   # ideal_beach/
 cfg = swan.load_config("ideal_beach/swan.yaml", {"threads": 2})   # OpenMP threads of SWAN
 swan.prepare(cfg)
 swan.run(cfg)
-swan.postprocess(cfg)                    # postprocess/points.xlsx, convergence.xlsx, maps/storm.png
+swan.postprocess(cfg)                    # postprocess/convergence.xlsx, extract/points.xlsx, extract/maps/storm.png
 
 points = swan.read_points(cfg, grids=["inner"])
 print(points.pivot_table(index="case", columns="point", values="hs").round(2))

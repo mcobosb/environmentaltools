@@ -154,7 +154,7 @@ def _km_axes(ax):
 
 
 def plot_map(cfg, case, grid, quantity="hs", ax=None, cmap="viridis", arrows="dir", n_arrows=20, folder=None,
-             levels=20, **kw):
+             levels=20, minus=None, **kw):
     """Map of a result quantity for a case (from ``map_<grid>.tab``), with direction arrows.
 
     The values are drawn on the structured (curvilinear or regular) grid, with the node
@@ -163,8 +163,12 @@ def plot_map(cfg, case, grid, quantity="hs", ax=None, cmap="viridis", arrows="di
 
     Args:
         n_arrows (int): Approximate number of arrows along each axis (one per spatial bin).
+        minus (str | None): Another case: the map is then ``case − minus`` (the same grid), without arrows.
     """
     m = read_map(cfg, case, grid, folder)
+    if minus is not None:
+        m[quantity] = m[quantity] - read_map(cfg, minus, grid)[quantity].to_numpy()
+        arrows = None
     if ax is None:
         _, ax = plt.subplots(figsize=(8, 7))
     wet = m[quantity].notna()
@@ -193,7 +197,8 @@ def plot_map(cfg, case, grid, quantity="hs", ax=None, cmap="viridis", arrows="di
         tc = ax.contourf(X, Y, Z, levels=levels, cmap=cmap, **kw)
     else:                                                      # unknown layout: scattered nodes
         tc = ax.tricontourf(m.x[wet], m.y[wet], m[quantity][wet], levels=levels, cmap=cmap, **kw)
-    plt.colorbar(tc, ax=ax, label=QUANTITY_LABELS.get(quantity, quantity), shrink=0.8)
+    label = QUANTITY_LABELS.get(quantity, quantity)
+    plt.colorbar(tc, ax=ax, label=f"Δ {label}" if minus is not None else label, shrink=0.8)
     if arrows and arrows in m:
         s = m[wet & m[arrows].notna()]
         bx = np.floor((s.x - s.x.min()) / (np.ptp(s.x) / n_arrows + 1e-9))
@@ -293,6 +298,71 @@ def plot_case_maps(cfg, case, folder=None, quantity=None, file_name=None, dpi=No
     if file_name:
         fig.savefig(file_name, dpi=dpi or fs.get("dpi", 120))
         plt.close(fig)
+    return fig
+
+
+def plot_compare(cases, a, b, file_name=None):
+    """Variant ``a`` against the reference ``b``: one panel per compared quantity, a marker per sea state and point,
+    and the 1:1 line (output of :func:`~environmentaltools.models.swan.compare_variants`).
+
+    Returns:
+        matplotlib.figure.Figure: The figure.
+    """
+    qs = [c[:-5] for c in cases.columns if c.endswith("_diff")]
+    colour = plt.rcParams["axes.prop_cycle"].by_key()["color"][0]
+    fig, axs = plt.subplots(1, len(qs), figsize=(4.6 * len(qs), 4.6), squeeze=False)
+    for ax, q in zip(axs[0], qs):
+        x, y = cases[f"{q}_{b}"], cases[f"{q}_{a}"]
+        if q in ("dir", "pdir"):                                   # directions: the range of the data
+            lo, hi = max(0.0, min(x.min(), y.min()) - 10), min(360.0, max(x.max(), y.max()) + 10)
+        else:
+            lo, hi = min(0.0, x.min(), y.min()), max(x.max(), y.max()) * 1.05
+        ax.plot([lo, hi], [lo, hi], color="0.6", lw=1, zorder=1)
+        ax.scatter(x, y, s=24, color=colour, edgecolor="white", linewidth=0.6, zorder=3)
+        ax.set_xlim(lo, hi)
+        ax.set_ylim(lo, hi)
+        ax.set_aspect("equal")
+        label = QUANTITY_LABELS.get(q, q)
+        ax.set_xlabel(f"{label}, {b}")
+        ax.set_ylabel(f"{label}, {a}")
+        d = cases[f"{q}_diff"]
+        ax.set_title(f"{q}: largest |{a} − {b}| {d.abs().max():.3g}", fontsize=10)
+        ax.grid(color="0.9", lw=0.6)
+    fig.suptitle(f"{a} against {b} ({len(cases)} sea states × points)", fontsize=11)
+    fig.tight_layout()
+    if file_name is not None:
+        fig.savefig(file_name, dpi=130, bbox_inches="tight")
+    return fig
+
+
+def plot_compare_maps(cfg, case_a, case_b, quantity="hs", file_name=None):
+    """Maps of the difference ``case_a − case_b`` (two cases of the same state), one panel per saved map, with a
+    diverging colour scale centred on 0 and the output points.
+
+    Returns:
+        matplotlib.figure.Figure: The figure.
+    """
+    from matplotlib.ticker import MaxNLocator
+
+    grids = [g for g in cfg.grid_names if (cfg["outputs"].get("maps") or {}).get(g)]
+    fig, axs = plt.subplots(1, len(grids), figsize=(7 * len(grids), 5.5), squeeze=False)
+    dmax = max(np.nanmax(np.abs(read_map(cfg, case_a, g)[quantity].to_numpy()
+                                - read_map(cfg, case_b, g)[quantity].to_numpy())) for g in grids)
+    dmax = dmax if dmax > 0 else 1.0
+    levels = MaxNLocator(nbins=20, symmetric=True).tick_values(-dmax, dmax)
+    pts = None
+    if (cfg.cases_dir / "_common" / "points.csv").exists():
+        pts = pd.read_csv(cfg.cases_dir / "_common" / "points.csv")
+    for ax, g in zip(axs[0], grids):
+        plot_map(cfg, case_a, g, quantity, ax=ax, minus=case_b, cmap="RdBu_r", levels=levels, extend="both")
+        if pts is not None:
+            xl, yl = ax.get_xlim(), ax.get_ylim()
+            p = pts[pts.x.between(*xl) & pts.y.between(*yl)]
+            ax.plot(p.x, p.y, "k^", ms=5, mfc="white")
+        ax.set_title(f"{case_a} − {case_b} – {g}", fontsize=9)
+    fig.tight_layout()
+    if file_name:
+        fig.savefig(file_name, dpi=120)
     return fig
 
 

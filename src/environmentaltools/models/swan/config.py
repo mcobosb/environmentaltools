@@ -79,9 +79,10 @@ DEFAULTS = {
     "active_variants": None,     # variants prepared and run (null → all); each one is a folder of cases
     "overview_file": None,
     "postprocess_dir": "postprocess",
-    "postprocess": {
-        "maps": {"cases": [], "quantity": None},      # map figures of these cases (all their saved maps)
-    },
+    # block 4: one section per mode; a mode without a section (None) is not done
+    "extract": {"enabled": True, "grids": None, "format": "xlsx",
+                "maps": {"cases": [], "quantity": None}},     # map figures of these cases (all their saved maps)
+    "compare": None,             # {reference: <variant>, pairs: [[a, b]], quantities: [...], maps: {...}}
 }
 
 #: Text of a cell of the variants table that removes a SWAN command (``null`` in the YAML).
@@ -143,6 +144,9 @@ class SwanConfig:
             self.base_dir = self.file.parent
         else:
             self.file, raw, self.base_dir = None, dict(source), Path.cwd()
+        from .postprocess import _legacy_postprocess
+
+        raw = _legacy_postprocess(dict(raw), self.file and self.file.name)
         self.data = deep_merge(deep_merge(DEFAULTS, raw), overrides)
         self.data["variants"] = {k: (v or {}) for k, v in (self.data["variants"] or {}).items()}
         f = self.variants_file
@@ -290,6 +294,12 @@ class SwanConfig:
         for v in d["variants"]:
             if "grids" in d["variants"][v]:
                 raise ValueError(f"Variant '{v}': changing grids is not supported; use another project")
+        c = d.get("compare") or {}
+        named = ([c["reference"]] if c.get("reference") is not None else []) + \
+            [v for pair in (c.get("pairs") or []) for v in pair]
+        unknown = set(map(str, named)) - set(map(str, d["variants"]))
+        if unknown:
+            raise ValueError(f"compare: unknown variants {sorted(unknown)} (known: {list(d['variants'])})")
         return True
 
 

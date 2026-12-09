@@ -72,7 +72,7 @@ runs an idealised beach as it comes), in four blocks:
     cfg = swan.load_config("swan.yaml")
     swan.prepare(cfg)              # 2. one folder per case + cases_overview.xlsx to review them
     swan.run(cfg)                  # 3. where SWAN is installed (resumable)
-    swan.postprocess(cfg)          # 4. points.xlsx, convergence.xlsx, maps of chosen cases
+    swan.postprocess(cfg)          # 4. convergence.xlsx, extract/ (points.xlsx, maps), compare/
 
 or from the terminal: ``python -m environmentaltools.models.swan all swan.yaml``.
 Each step only does what is pending: a case whose state or variant changed (or
@@ -98,6 +98,8 @@ the minimal example and the common problems): :doc:`models/swan`.
    run
    postprocess
    map_cases
+   compare_pairs
+   compare_variants
    planar_beach
    write_overview
    read_variants_table
@@ -116,6 +118,8 @@ the minimal example and the common problems): :doc:`models/swan`.
    summary
    plot_grids
    plot_states
+   plot_compare
+   plot_compare_maps
    plot_map
    plot_case_maps
    plot_wave_field

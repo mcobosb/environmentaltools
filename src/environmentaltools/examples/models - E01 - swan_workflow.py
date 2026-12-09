@@ -13,8 +13,9 @@ Start a project with ``python -m environmentaltools.models.swan new <folder>``: 
    command). One folder per case: ``<variant>/<state>`` (without variants, just ``<state>``).
 3. **The runs**: the SWAN executable, in the project file or in the environment variable ``SWAN_EXE``;
    threads; where the cases run (``run_dir``, local disk) and where the results go (``results_dir``).
-4. **The analysis**: ``postprocess`` writes ``points.xlsx``, ``convergence.xlsx`` and the maps of the
-   cases in ``postprocess: maps: cases``.
+4. **The analysis**: ``postprocess`` writes ``convergence.xlsx`` and one folder per mode with a section:
+   ``extract/`` (``points.xlsx`` and the maps of the cases in ``extract: maps: cases``) and ``compare/``
+   (every variant against ``compare: reference``).
 
 Then run the steps, from Python (below) or from the terminal::
 
@@ -59,7 +60,8 @@ variants = FOLDER / "inputs" / "variants.csv"
 if not variants.exists():
     pd.DataFrame({"variant": ["base", "komen1"], "description": ["validated set-up", "as Delft3D-WAVE 4.07"],
                   "physics.wcap": [None, "WCAP KOMEN delta=1"]}).to_csv(variants, index=False)
-cfg = swan.load_config(PROJECT, {"variants_file": "inputs/variants.csv", "threads": 2})
+cfg = swan.load_config(PROJECT, {"variants_file": "inputs/variants.csv", "threads": 2,
+                                 "compare": {"reference": "base"}})     # block 4: komen1 against base
 swan.plot_grids(cfg).figure.savefig(FOLDER / "00_grids_and_boundaries.png", dpi=150)   # check the boundaries
 
 # one folder per case, <variant>/<state>/ (INPUT_<k>_<grid> + case.json; grid files in _common/), and
@@ -72,9 +74,10 @@ print(manifest["status"].value_counts())
 #    Run it again: it goes on where it stopped
 swan.run(cfg)                                  # or swan.run(cfg, variants=["komen1"]), cases=["base/storm"]
 
-# 4. THE ANALYSIS: postprocess_dir/points.xlsx (every case × grid × point, with its variant and sea state),
-#    convergence.xlsx and maps/<variant>/<state>.png of the cases in postprocess: maps: cases (storm in the
-#    template: the storm of every variant)
+# 4. THE ANALYSIS: postprocess_dir/convergence.xlsx; extract/points.xlsx (every case × grid × point, with its
+#    variant and sea state) and extract/maps/<variant>/<state>.png of the cases in extract: maps: cases (storm in
+#    the template: the storm of every variant); compare/komen1_vs_base.xlsx and .png (komen1 against base, state
+#    by state and point by point)
 swan.postprocess(cfg)
 
 # the results can also be read directly, e.g. Hs at every point of the nested grid, one column per variant

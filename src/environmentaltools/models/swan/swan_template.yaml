@@ -8,8 +8,8 @@
 #   python -m environmentaltools.models.swan prepare swan.yaml       2. THE CASES: one folder per case (sea states ×
 #                                                                        variants); review cases/cases_overview.xlsx
 #   python -m environmentaltools.models.swan run swan.yaml           3. THE RUNS: SWAN in the cases without result
-#   python -m environmentaltools.models.swan postprocess swan.yaml   4. THE ANALYSIS: points.xlsx, convergence.xlsx,
-#                                                                        maps of chosen cases
+#   python -m environmentaltools.models.swan postprocess swan.yaml   4. THE ANALYSIS: convergence.xlsx, extract/
+#                                                                        (points.xlsx, maps), compare/ (variants)
 #   python -m environmentaltools.models.swan all swan.yaml           the three in a row
 #
 # As it comes, it models an idealised straight beach and runs: start with
@@ -125,11 +125,24 @@ keep_run_dir: false            # keep the local run folder of finished cases
 archive_dir: null              # local folder for heavy outputs not copied to results (maps with store: archive)
 
 
-# --- 4. THE ANALYSIS -------------------------------------------------------------------------------------------------
-postprocess_dir: postprocess   # points.xlsx, convergence.xlsx and maps/<case>.png
-postprocess:
-  maps:                        # figures of the saved maps (outputs: maps) of these cases → postprocess_dir/maps/<case>.png
+# --- 4. THE ANALYSIS: one section per mode (a mode without its section is not done) ------------------------------------
+postprocess_dir: postprocess   # convergence.xlsx (always: the check of the runs) and one folder per mode
+
+extract:                       # THE RESULTS OF EVERY CASE → extract/: points.xlsx (every case × grid × point, with its
+                               # sea state and date) and maps/<case>.png
+  # enabled: true              # false: kept here but not done
+  # grids: null                # grids of points.xlsx (null: all of them)
+  # format: xlsx               # xlsx, or csv (points.csv) for thousands of cases
+  maps:                        # figures of the saved maps (outputs: maps) of these cases → extract/maps/<case>.png
     cases: [storm]             # e.g. [caso_001, caso_253]; a state without variant stands for that state in every
                                # active variant (storm → base/storm, komen1/storm); maps with store: archive are only
                                # on the computing machine
     quantity: null             # hs, tps, dir… (null → the first saved quantity)
+
+compare: null                  # VARIANTS AGAINST A REFERENCE → compare/<a>_vs_<b>.xlsx (differences a − b per sea
+                               # state and point, on the finest grid of each point, and a summary per point) and .png
+# compare:
+#   reference: base            # every active variant against this one; null: only the pairs
+#   pairs: [[komen1, base]]    # other pairs [a, b]
+#   quantities: [hs, tps, dir] # compared quantities (columns of points.xlsx)
+#   maps: {cases: [storm], quantity: hs}   # maps of a − b for these states → compare/maps/<a>_vs_<b>_<state>.png

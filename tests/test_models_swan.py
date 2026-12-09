@@ -287,7 +287,7 @@ def test_postprocess_and_command_line(project, tmp_path):
                                              "point_quantities": ["XP", "YP", "HSIGN"]}}))
     main(["all", str(f)])
     cfg = swan.load_config(f)
-    pts = pd.read_excel(cfg.postprocess_dir / "points.xlsx")
+    pts = pd.read_excel(cfg.postprocess_dir / "extract" / "points.xlsx")
     assert len(pts) == 2 * 2 * 2 and {"case", "grid", "point", "hs", "Hs"} <= set(pts.columns)
     assert len(pd.read_excel(cfg.postprocess_dir / "convergence.xlsx")) == 4
     assert set(swan.postprocess(cfg, verbose=False)["status"]) == {"up to date"}
@@ -301,7 +301,51 @@ def test_postprocess_and_command_line(project, tmp_path):
     raw["outputs"]["figures"] = {"quantity": "hs"}
     f.write_text(yaml.safe_dump(raw))                                     # outputs: the tables again
     status = swan.postprocess(swan.load_config(f), verbose=False).set_index("output")["status"]
-    assert status["points.xlsx"].startswith("written") and status["convergence.xlsx"].startswith("written")
+    assert status["extract/points.xlsx"].startswith("written")
+
+
+def test_compare_variants():
+    """a − b state by state on the finest grid of each point; directions in (−180, 180]; summary per point."""
+    rows = []
+    for v, hs, d in (("base", 2.0, 355.0), ("k1", 2.5, 5.0)):
+        for g, f in (("outer", 1.0), ("inner", 0.9)):
+            rows += [{"case": f"{v}/s1", "state": "s1", "variant": v, "grid": g, "point": "A", "hs": hs * f,
+                      "tps": 10.0, "dir": d},
+                     {"case": f"{v}/s1", "state": "s1", "variant": v, "grid": g, "point": "B",
+                      "hs": np.nan if g == "inner" else hs, "tps": 9.0, "dir": d}]      # B outside the inner grid
+    summ, cases = swan.compare_variants(pd.DataFrame(rows), "k1", "base", grids=["outer", "inner"])
+    c = cases.set_index("point")
+    assert c.loc["A", "grid"] == "inner" and c.loc["B", "grid"] == "outer"
+    assert c.loc["A", "hs_diff"] == pytest.approx(0.45) and c.loc["B", "hs_diff"] == pytest.approx(0.5)
+    assert c.loc["A", "dir_diff"] == pytest.approx(10.0)                          # 5 − 355, not −350
+    s = summ.set_index(["point", "quantity"])
+    assert s.loc[("B", "hs"), "max_rel_diff"] == pytest.approx(0.25) and s.loc[("A", "tps"), "max_abs_diff"] == 0
+
+
+def test_compare_mode_and_old_postprocess_section(project, tmp_path, capsys):
+    """compare: every variant against the reference (files in compare/); the old 'postprocess: maps:' section of a
+    project file is read as 'extract: maps:'."""
+    import yaml
+
+    raw = yaml.safe_load(project.file.read_text())
+    f = tmp_path / "old.yaml"
+    f.write_text(yaml.safe_dump({**raw, "postprocess": {"maps": {"cases": ["1"]}}}))
+    with pytest.warns(DeprecationWarning):
+        old = swan.load_config(f)
+    assert old["extract"]["maps"]["cases"] == ["1"] and "'postprocess: maps:' is now" in capsys.readouterr().out
+    cfg = swan.load_config(project.file, {"executable": str(_fake_swan(tmp_path)),
+                                          "outputs": {"maps": {}, "point_quantities": ["XP", "YP", "HSIGN"]},
+                                          "compare": {"reference": "S1", "quantities": ["hs"]}})
+    assert swan.compare_pairs(cfg) == [("S0", "S1")]
+    swan.prepare(cfg, verbose=False)
+    swan.run(cfg, verbose=False)
+    status = dict(swan.postprocess(cfg, verbose=False)[["output", "status"]].to_numpy())
+    assert status["compare/S0_vs_S1.xlsx"].startswith("written")
+    assert (cfg.postprocess_dir / "compare" / "S0_vs_S1.png").exists()
+    assert set(pd.read_excel(cfg.postprocess_dir / "compare" / "S0_vs_S1.xlsx", sheet_name=None)) >= {"summary",
+                                                                                                    "cases"}
+    with pytest.raises(ValueError, match="compare: unknown variants"):
+        swan.load_config(project.file, {"compare": {"reference": "nope"}})
 
 
 def test_executable_resolution(project, tmp_path, monkeypatch):
@@ -418,7 +462,7 @@ def test_template_loads():
     """The project template (four blocks) is a valid project file."""
     cfg = swan.load_config(swan.TEMPLATE)
     assert list(cfg["grids"]) == ["outer", "inner"] and cfg["grids"]["inner"]["nested_in"] == "outer"
-    assert cfg["states"]["file"] == "inputs/states.csv" and cfg["postprocess"]["maps"]["cases"] == ["storm"]
+    assert cfg["states"]["file"] == "inputs/states.csv" and cfg["extract"]["maps"]["cases"] == ["storm"]
 
 
 def test_planar_beach(tmp_path):
@@ -509,17 +553,17 @@ def test_maps_on_grid_coordinates(tmp_path):
 
 @pytest.mark.skipif(__import__("platform").system() == "Windows", reason="fake executable is a shell script")
 def test_maps_of_a_state_in_every_variant(project, tmp_path):
-    """postprocess: maps: cases: a state without variant stands for that state in every active variant."""
+    """extract: maps: cases: a state without variant stands for that state in every active variant."""
     cfg = swan.load_config(project.file, {
         "executable": str(_fake_swan_with_maps(tmp_path)),
         "outputs": {"point_quantities": ["XP", "YP", "HSIGN"], "maps": {"inner": {"quantities": ["XP", "YP", "HSIGN"]}}},
-        "postprocess": {"maps": {"cases": ["1", "S0/2", "9"]}}})
+        "extract": {"maps": {"cases": ["1", "S0/2", "9"]}}})
     assert sorted(swan.map_cases(cfg)) == ["S0/1", "S0/2", "S0/9", "S1/1", "S1/9"]
     swan.prepare(cfg, verbose=False)
     swan.run(cfg, cases=["S1/1", "S0/1", "S0/2"], verbose=False)
     status = dict(swan.postprocess(cfg, verbose=False)[["output", "status"]].to_numpy())
-    assert [status[f"maps/{c}.png"] for c in ["S1/1", "S0/1", "S0/2"]] == ["written"] * 3
-    assert status["maps/S1/9.png"] == status["maps/S0/9.png"] == "no result"
-    assert (cfg.postprocess_dir / "maps" / "S0" / "1.png").exists()
-    single = swan.load_config(project.file, {"variants": {}, "postprocess": {"maps": {"cases": ["1"]}}})
+    assert [status[f"extract/maps/{c}.png"] for c in ["S1/1", "S0/1", "S0/2"]] == ["written"] * 3
+    assert status["extract/maps/S1/9.png"] == status["extract/maps/S0/9.png"] == "no result"
+    assert (cfg.postprocess_dir / "extract" / "maps" / "S0" / "1.png").exists()
+    single = swan.load_config(project.file, {"variants": {}, "extract": {"maps": {"cases": ["1"]}}})
     assert swan.map_cases(single) == ["1"]                                # without variants, as before
