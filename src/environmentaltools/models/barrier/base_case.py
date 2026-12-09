@@ -178,6 +178,10 @@ def read_series(file_name):
     """A boundary series from a csv file: first column the time (dates, or seconds since the start of the run),
     second column the value. BARRIER files (header line starting with ``;``) are read too.
 
+    A BARRIER file next to the ``config.yaml`` of its case (e.g. the ``tides.csv`` of another case) counts its
+    seconds from the ``run.start_date`` of that case: it is read by date, so that a run that starts on another day
+    takes the right part of it.
+
     Returns:
         pd.Series: Values indexed by date or by seconds.
     """
@@ -200,6 +204,10 @@ def read_series(file_name):
         raise ValueError(f"{f.name}: needs two columns (time, value)")
     t = pd.to_numeric(df.iloc[:, 0], errors="coerce")
     index = t.to_numpy(dtype=float) if t.notna().all() else pd.DatetimeIndex(pd.to_datetime(df.iloc[:, 0]))
+    if first.startswith(";") and not isinstance(index, pd.DatetimeIndex) and (f.parent / "config.yaml").exists():
+        start = (read_config(f.parent).get("run") or {}).get("start_date")   # the seconds of its own case
+        if start is not None:
+            index = pd.Timestamp(start) + pd.to_timedelta(index, unit="s")
     return pd.Series(pd.to_numeric(df.iloc[:, 1]).to_numpy(dtype=float), index=index, name=df.columns[1])
 
 
@@ -298,6 +306,11 @@ def prepare_simulation(project, force=False, verbose=True):
         return False
     if verbose:
         print(f"Simulation: {why} → writing config.yaml and the series")
+    for k in SERIES_KEYS:
+        if isinstance(kwargs.get(k), pd.Series) and not isinstance(kwargs[k].index, pd.DatetimeIndex):
+            print(f"Warning: simulation.{k}: {files[k].name} has no dates: its seconds are taken from start "
+                  f"({pd.Timestamp(kwargs['start'])}); if they count from another day, the series is shifted (write "
+                  "it with dates)")
     new_base_case(base, overwrite=True, verbose=False, **kwargs)
     from .geometry import save_signature
     from .plot import plot_boundaries

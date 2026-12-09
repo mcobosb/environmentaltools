@@ -81,7 +81,8 @@ simulation:                     # config.yaml and boundary series of the base ca
   end: 2020-01-15               # (*) end of the run
   tide: {amplitude: 1.0}        # (*) level at the mouth (m, datum of the geometry): a csv (date or seconds since start,
                                 #     level), a number, or a synthetic tide {amplitude, period_hours: 12.42, mean: 0,
-                                #     phase_deg: 0, step_minutes: 10}
+                                #     phase_deg: 0, step_minutes: 10}. Better with dates: seconds from another day
+                                #     shift the series (a BARRIER file next to its config.yaml counts from its start)
   discharge: 50                 # (*) river discharge at the upstream boundary (m3/s): a csv (date or seconds, value) or
                                 #     a number
   salinity: 36                  # sea salinity at the mouth (psu): a number or a csv (date or seconds, psu); null: no

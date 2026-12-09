@@ -311,7 +311,16 @@ depend on each site and belong to the project, not to the workflow.
 
 - in the same vertical datum as the DEM;
 - covering the whole run, spin-up included (step 7);
-- a step of minutes to an hour.
+- a step of minutes to an hour;
+- **with dates** better than with seconds. Seconds have no day: the workflow
+  takes them from ``start`` of the run, and a file whose seconds count from
+  another day is shifted without an error. The only exception is a file of
+  BARRIER (``tides.csv``, ``discharge.csv``…) taken from another case and
+  kept next to its ``config.yaml``: its seconds count from that case's
+  ``run.start_date``, and :func:`read_series` reads it by date. Any other
+  file in seconds gives a warning in step 7 (``has no dates``).
+
+The same holds for every series below (discharge, salinity).
 
 Sources: a tide gauge; a harmonic prediction
 (:func:`environmentaltools.spectral.harmonic_analysis <environmentaltools.spectral.analysis.harmonic_analysis>` +
@@ -1316,6 +1325,13 @@ area of a marsh or floodplain, taken by the one section that crosses its
 entrance, with the sections around it, and keeps the volume of each reach
 (within 1 % in the Guadalquivir, while single sections doubled). Nothing to
 fix unless a place needs its own area: then a smaller ``smooth``.
+
+**The tide (or the discharge) arrives hours or days early or late**: the
+series is in seconds and they count from another day than ``start``
+(``Warning: simulation.tide: … has no dates``). Seconds have no day: write the
+series with dates. A ``tides.csv`` of another BARRIER case is read right if it
+stays next to its ``config.yaml`` (its seconds count from that case's
+``run.start_date``); copied alone, it loses that date.
 
 **The interpolation of the geometry jumps between depths**: the cross-section
 tables are not monotonic. :func:`check_cross_sections` lists the violations,

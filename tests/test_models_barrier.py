@@ -1052,6 +1052,28 @@ def test_prepare_simulation_only_when_pending(tmp_path, capsys):
     assert "tvd_limiter.enabled is not true" in capsys.readouterr().out
 
 
+def test_series_in_seconds_of_another_case(tmp_path, capsys):
+    """The tides.csv of another case counts from the start of that case (its config.yaml): read by date, a run that
+    starts a day later takes the right part. A csv in seconds without a case is taken from start, with a warning."""
+    hours = pd.date_range("2021-05-01", "2021-05-05", freq="h")
+    tide = pd.Series(np.arange(len(hours), dtype=float), index=hours)       # value = hours since 1 May
+    barrier.new_base_case(tmp_path / "other", "2021-05-01", "2021-05-05", tide=tide, discharge=10, salinity=None,
+                          verbose=False)
+    back = barrier.read_series(tmp_path / "other" / "tides.csv")
+    assert back.index[0] == pd.Timestamp("2021-05-01") and back.equals(tide)
+
+    (tmp_path / "discharge.csv").write_text("0,10\n864000,10\n")              # seconds, no case
+    project = barrier.load_project({
+        "base_case": str(tmp_path / "base"), "base_report_dir": str(tmp_path / "report"), "cases": {"a": {}},
+        "simulation": {"start": "2021-05-02", "end": "2021-05-03", "tide": str(tmp_path / "other" / "tides.csv"),
+                       "discharge": str(tmp_path / "discharge.csv"), "salinity": None}})
+    barrier.prepare_simulation(project, verbose=False)
+    written = barrier.read_csv(tmp_path / "base" / "tides.csv")
+    assert written.set_index(written.columns[0]).loc[0.0].item() == 24.0     # at the start: 2 May, not 1 May
+    out = capsys.readouterr().out
+    assert "simulation.discharge: discharge.csv has no dates" in out and "simulation.tide" not in out
+
+
 def test_simulation_section_errors(tmp_path):
     with pytest.raises(ValueError, match="unknown keys \\['tides'\\]"):
         barrier.load_project({"base_case": "b", "cases": {"a": {}}, "simulation": {"tides": 1}})
