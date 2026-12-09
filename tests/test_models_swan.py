@@ -348,6 +348,58 @@ def test_compare_mode_and_old_postprocess_section(project, tmp_path, capsys):
         swan.load_config(project.file, {"compare": {"reference": "nope"}})
 
 
+def test_compare_observations_pairs_and_metrics():
+    """Each model instant takes the closest observation within max_lag_minutes; metrics of error_metrics."""
+    t = pd.date_range("2021-01-10", periods=4, freq="h")
+    series = pd.DataFrame({"variant": "base", "time": t, "point": "A", "hs": [1.0, 2.0, 3.0, 4.0]})
+    obs_t = [t[0] + pd.Timedelta(minutes=5), t[1], t[2] - pd.Timedelta(minutes=10), t[3] + pd.Timedelta(minutes=40)]
+    obs = pd.DataFrame({"A_hs": [1.1, 2.2, 3.3, 9.9]}, index=pd.DatetimeIndex(obs_t, name="time"))
+    stations = pd.DataFrame({"name": ["A_hs"], "variable": ["hs"], "point": ["A"]})
+    metrics, pairs = swan.compare_observations(series, stations, obs, max_lag_minutes=30)
+    m = metrics.iloc[0]
+    assert m["n"] == 3 and len(pairs) == 3                        # the last one is 40 min away: not paired
+    assert m["bias"] == pytest.approx(-0.2) and m["obs_mean"] == pytest.approx(2.2)
+    assert m["si"] == pytest.approx(np.std([-0.1, -0.2, -0.3]) / 2.2)
+
+
+def test_observations_mode(project, tmp_path):
+    """Cases with a date against a buoy; a model series made outside (model_series); no dates: a clear error."""
+    pd.DataFrame({"date": ["2021-01-10 00:00", "2021-01-10 01:00"], "Hs": [1.5, 3.0], "Tp": [6.0, 9.0],
+                  "DirM": [250.0, 80.0], "Vv": [5.0, 12.0], "DirV": [260.0, 70.0]}).to_csv(tmp_path / "ts.csv",
+                                                                                         index=False)
+    pd.DataFrame({"time": ["2021-01-10 00:05", "2021-01-10 01:05"], "buoy_A": [0.6, 0.6]}).to_csv(
+        tmp_path / "buoy.csv", index=False)
+    pd.DataFrame({"name": ["buoy_A"], "variable": ["hs"], "point": ["A"]}).to_csv(tmp_path / "st.csv", index=False)
+    obs = {"file": "buoy.csv", "stations": "st.csv"}
+    cfg = swan.load_config(project.file, {
+        "variants": {}, "executable": str(_fake_swan(tmp_path)), "observations": obs,
+        "states": {"file": "ts.csv", "id": None, "time": "date"},
+        "outputs": {"maps": {}, "point_quantities": ["XP", "YP", "HSIGN"]}})
+    swan.prepare(cfg, verbose=False)
+    swan.run(cfg, verbose=False)
+    status = dict(swan.postprocess(cfg, verbose=False)[["output", "status"]].to_numpy())
+    assert status["observations/observations.xlsx"].startswith("written")
+    m = pd.read_excel(cfg.postprocess_dir / "observations" / "observations.xlsx", "metrics").iloc[0]
+    assert m["n"] == 2 and m["bias"] == pytest.approx(0.5 - 0.6)              # the fake SWAN gives Hs 0.5 at A
+    pd.DataFrame({"time": ["2021-01-10 00:00", "2021-01-10 01:00"], "point": "A", "hs": [0.7, 0.8]}).to_csv(
+        tmp_path / "rebuilt.csv", index=False)
+    outside = swan.model_series(cfg, {**obs, "model_series": "rebuilt.csv"})
+    assert set(outside["variant"]) == {"rebuilt"} and outside["hs"].tolist() == [0.7, 0.8]
+    undated = swan.load_config(project.file, {"variants": {}, "observations": obs, "results_dir": "undated"})
+    with pytest.raises(ValueError, match="needs states with a date"):
+        swan.model_series(undated)
+
+
+def test_write_tables_leaves_no_half_file(tmp_path):
+    """A failed write leaves the previous file (or none), never half a file taken as up to date."""
+    from environmentaltools.models.common.tables import write_tables
+
+    bad = pd.DataFrame([[1, 2]], columns=pd.MultiIndex.from_tuples([("a", "x"), ("a", "y")]))
+    with pytest.raises(NotImplementedError):
+        write_tables(tmp_path / "t.xlsx", {"s": bad})
+    assert not (tmp_path / "t.xlsx").exists() and not list(tmp_path.glob(".*tmp*"))
+
+
 def test_executable_resolution(project, tmp_path, monkeypatch):
     exe = _fake_swan(tmp_path)
     monkeypatch.delenv("SWAN_EXE", raising=False)

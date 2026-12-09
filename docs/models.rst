@@ -100,6 +100,9 @@ the minimal example and the common problems): :doc:`models/swan`.
    map_cases
    compare_pairs
    compare_variants
+   compare_observations
+   model_series
+   read_observations
    planar_beach
    write_overview
    read_variants_table

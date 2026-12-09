@@ -94,6 +94,7 @@ from .utils import (
     interpolation_nearest,
     extreme_indexes,
     near_events,
+    error_metrics,
 )
 
 __all__ = [
@@ -159,6 +160,7 @@ __all__ = [
     "Copula",
     # Utilities
     "extreme_events",
+    "error_metrics",
     "events_duration",
     "values_over_threshold",
     "interpolation_series",

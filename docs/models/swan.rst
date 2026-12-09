@@ -668,7 +668,8 @@ Step 11. Analyse the results
 :You need: the results of step 10.
 :You get: in ``postprocess/``: ``convergence.xlsx`` and one folder per mode
    with a section in block 4: ``extract/`` (``points.xlsx`` and the maps of
-   the cases you choose) and ``compare/`` (variants against a reference).
+   the cases you choose), ``compare/`` (variants against a reference) and
+   ``observations/`` (the model against buoys).
 
 Block 4 of ``swan.yaml`` has one section per mode; a mode without its section
 is not done:
@@ -687,6 +688,13 @@ is not done:
      # pairs: [[komen1, base]]
      # quantities: [hs, tps, dir]
      # maps: {cases: [storm], quantity: hs}   # maps of the difference
+
+   observations:             # the model against observations (to calibrate)
+     file: inputs/buoys.csv          # time and one column per station
+     stations: inputs/stations.csv   # name, variable (hs, tps, dir…), point (an output point)
+     # start: null, end: null        # comparison period
+     # max_lag_minutes: 30           # an observation within this time of a model instant
+     # model_series: null            # null: the cases with a date; or a series made outside
 
 .. code-block:: bash
 
@@ -716,18 +724,41 @@ changes of ``swan.yaml`` leave them as they are. It writes:
   marker per state and point and the 1:1 line (:func:`plot_compare`): a change
   that only matters in some states (storms, a direction) shows up there;
 - ``compare/maps/<a>_vs_<b>_<state>.png``: maps of ``a − b`` for the states
-  of ``compare: maps`` (:func:`plot_compare_maps`).
+  of ``compare: maps`` (:func:`plot_compare_maps`);
+- ``observations/observations.xlsx``: the model against the observations,
+  station by station and variant by variant (:func:`compare_observations`):
+  sheet ``summary`` (the variants side by side: pairs, bias, RMSE, scatter
+  index, correlation; :func:`~environmentaltools.temporal.error_metrics`),
+  ``metrics`` and ``pairs``; ``observations/<variant>.png``: one row per
+  station, the observed series with the model on it, and model against
+  observed.
+
+The two tables of ``observations`` are those of the same mode of BARRIER:
+``file`` with the time (first column) and one column per station, and
+``stations`` with one row per station: ``name`` (its column in ``file``),
+``variable`` (a column of ``points.xlsx``: ``hs``, ``tps``, ``dir``…) and
+``point`` (an output point, step 4). The model series at the points
+(:func:`model_series`) comes from the **cases with a date** (``states:
+time``, step 8: every state is an instant), each point on the finest grid
+where it has a result; each model instant takes the closest observation within
+``max_lag_minutes``. With **representative states** (a selection of a long
+series) the cases have no date: rebuild the series at the points outside the
+workflow, from ``extract/points.xlsx``
+(:func:`~environmentaltools.temporal.reconstruction`), write it as a table
+like ``points.xlsx`` (``time``, ``point`` and the quantities) and give it as
+``model_series``: the comparison is then the same.
 
 :Check: **first** ``convergence.xlsx``: every grid ``converged`` with
    ``errors`` 0 (calm states, Hs ~0.2 m, often use up the iterations without
    reaching the required percentage; their results are usually fine). Then
    ``extract/points.xlsx`` and the maps: the waves turn towards the coast and
    break in shallow water. In ``compare/``, the summary first: which points
-   and states a variant changes, and by how much.
+   and states a variant changes, and by how much. In ``observations/``, the
+   figure before the numbers: a lag, a wrong station or a wrong unit show up
+   there.
 
-**Anything else, from Python.** Comparing with measurements is done outside
-the workflow: :func:`read_points` gives every case × grid × point with its sea
-state, ready to compare with a buoy, e.g. by direction sectors::
+**Anything else, from Python.** :func:`read_points` gives every case × grid ×
+point with its sea state, e.g. to look at the results by direction sectors::
 
     cfg = swan.load_config("my_coast/swan.yaml")
     points = swan.read_points(cfg)                       # long table: case, grid, point, hs, tps, dir…
@@ -908,8 +939,9 @@ Annex C. Key parameters and calibration
 
 **Calibration with the workflow.** Each trial is a row of the variants table,
 run first on a small sample of states (``--filter``, ``--case``, or a short
-states table) and then on all of them. Comparing with **measurements** is done
-outside the workflow, with :func:`read_points` (step 11).
+states table) and then on all of them, and compared with the measurements
+in the mode ``observations`` (step 11): its sheet ``summary`` puts the
+variants side by side.
 
 
 Annex D. Common problems
@@ -995,8 +1027,10 @@ links are through tables:
 - **Downstream of SWAN (series at the coast).** ``extract/points.xlsx`` gives the
   propagated state of every case at every point; the whole series at a point is
   rebuilt from the cases with radial basis functions
-  (:func:`~environmentaltools.temporal.reconstruction`). The
-  series feed the statistics of :doc:`environmentaltools.temporal <../temporal>`.
+  (:func:`~environmentaltools.temporal.reconstruction`), outside the workflow;
+  given back as ``model_series``, the mode ``observations`` compares it with
+  the buoys (step 11). The series feed the statistics of
+  :doc:`environmentaltools.temporal <../temporal>`.
 - **Currents and sediment transport.** ``environmentaltools.models.swan_copla``
   is a separate workflow (SWAN → COPLA → Kobayashi transport) on regular grids;
   cross-shore profiles during storms are better solved with CSHORE (see

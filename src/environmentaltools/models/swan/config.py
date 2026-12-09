@@ -83,6 +83,7 @@ DEFAULTS = {
     "extract": {"enabled": True, "grids": None, "format": "xlsx",
                 "maps": {"cases": [], "quantity": None}},     # map figures of these cases (all their saved maps)
     "compare": None,             # {reference: <variant>, pairs: [[a, b]], quantities: [...], maps: {...}}
+    "observations": None,        # {file, stations, start, end, max_lag_minutes, model_series, variants}
 }
 
 #: Text of a cell of the variants table that removes a SWAN command (``null`` in the YAML).
@@ -300,6 +301,10 @@ class SwanConfig:
         unknown = set(map(str, named)) - set(map(str, d["variants"]))
         if unknown:
             raise ValueError(f"compare: unknown variants {sorted(unknown)} (known: {list(d['variants'])})")
+        o = d.get("observations") or {}
+        unknown = set(map(str, o.get("variants") or [])) - set(map(str, d["variants"]))
+        if unknown:
+            raise ValueError(f"observations: unknown variants {sorted(unknown)} (known: {list(d['variants'])})")
         return True
 
 

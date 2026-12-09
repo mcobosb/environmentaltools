@@ -486,3 +486,43 @@ def near_events(data, cycles_start, cycles_end, minimum_interarrival_time, inter
         near_cycles = data.index[cycles_start[1:] - 1] - data.index[cycles_end[:-1]] < minimum_interarrival_time
 
     return near_cycles
+
+
+def error_metrics(observed, model, circular=False):
+    """Agreement between a model and observations at the same instants: bias, RMSE, scatter index and correlation.
+
+    Pairs with a missing value in either series are left out. For a direction (``circular``) every difference is
+    taken in (−180, 180] degrees (5° against 355° is +10°, not −350°), and the scatter index and the correlation,
+    which have no meaning for an angle, are NaN.
+
+    Args:
+        observed, model (array_like): Values at the same instants (same length).
+        circular (bool): The values are directions in degrees.
+
+    Returns:
+        dict: ``n`` (pairs), ``obs_mean``, ``model_mean``, ``bias`` (mean of model − observed), ``rmse``, ``si``
+        (scatter index: RMSE of the differences without their bias, divided by the mean observed value) and
+        ``corr`` (Pearson).
+    """
+    o, m = np.asarray(observed, dtype=float), np.asarray(model, dtype=float)
+    keep = ~(np.isnan(o) | np.isnan(m))
+    o, m = o[keep], m[keep]
+    if not len(o):
+        return {"n": 0, "obs_mean": np.nan, "model_mean": np.nan, "bias": np.nan, "rmse": np.nan, "si": np.nan,
+                "corr": np.nan}
+    d = m - o
+    if circular:
+        d = (d + 180.0) % 360.0 - 180.0
+    bias = float(np.mean(d))
+    out = {"n": int(len(o)), "obs_mean": float(np.mean(o)), "model_mean": float(np.mean(m)), "bias": bias,
+           "rmse": float(np.sqrt(np.mean(d ** 2))), "si": np.nan, "corr": np.nan}
+    if circular:
+        rad_o, rad_m = np.radians(o), np.radians(m)
+        out["obs_mean"] = float(np.degrees(np.arctan2(np.sin(rad_o).mean(), np.cos(rad_o).mean())) % 360.0)
+        out["model_mean"] = float(np.degrees(np.arctan2(np.sin(rad_m).mean(), np.cos(rad_m).mean())) % 360.0)
+    else:
+        if out["obs_mean"] != 0:
+            out["si"] = float(np.sqrt(np.mean((d - bias) ** 2)) / abs(out["obs_mean"]))
+        if len(o) > 2 and np.std(o) > 0 and np.std(m) > 0:
+            out["corr"] = float(np.corrcoef(o, m)[0, 1])
+    return out

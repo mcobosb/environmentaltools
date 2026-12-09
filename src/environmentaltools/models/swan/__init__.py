@@ -43,13 +43,14 @@ from .read import (quantity_columns, read_map, read_points, read_print, read_spe
 from .plot import (inspect_grids, plot_case_maps, plot_compare, plot_compare_maps, plot_grids, plot_map, plot_states,
                    plot_wave_field)
 from .postprocess import compare_pairs, compare_variants, map_cases, postprocess
+from .observations import compare_observations, model_series, read_observations
 
 __all__ = [
     "DEFAULTS", "SwanConfig", "check_config", "deep_merge", "load_config", "new_project", "read_variants_table",
     "TEMPLATE",
     "build_input", "planar_beach", "write_grid_files", "write_nest_points",
     "boundary_distances", "case_names", "load_states", "prepare", "write_overview", "postprocess", "map_cases",
-    "compare_pairs", "compare_variants",
+    "compare_pairs", "compare_variants", "compare_observations", "model_series", "read_observations",
     "run", "swan_executable",
     "quantity_columns", "read_map", "read_points", "read_print", "read_spectra", "read_spectra_case", "spectrum_parameters",
     "read_table", "summary",

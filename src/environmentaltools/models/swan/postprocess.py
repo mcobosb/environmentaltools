@@ -12,7 +12,9 @@
 - ``compare/`` (section ``compare``): every active variant against ``reference`` (and the ``pairs``):
   ``<a>_vs_<b>.xlsx`` (differences a − b per sea state and point, on the finest grid of each point, and a
   summary per point), ``<a>_vs_<b>.png`` (a against b) and, for the states of ``compare: maps``, maps of the
-  difference.
+  difference;
+- ``observations/`` (section ``observations``): the model series at the points (cases with a date, or a series
+  made outside) against observed series, see :mod:`~environmentaltools.models.swan.observations`.
 
 A mode is written again when there are new results, or when its section or the ``outputs`` section changed; other
 changes of the project file (a new sea state, a variant, the runs) leave it as it is. The settings each one was
@@ -73,6 +75,24 @@ def compare_pairs(cfg):
     return out
 
 
+def finest_points(points, quantity, grids=None):
+    """Each case and point on the finest grid where it has a result: the last of ``grids`` (computation order: a
+    nested grid after its parent) with ``quantity`` not empty.
+
+    Args:
+        points (pd.DataFrame): Output of :func:`~environmentaltools.models.swan.read_points`.
+        quantity (str): Column that must have a value.
+        grids (list[str] | None): Grids in computation order (``cfg.grid_names``); ``None``: as they appear.
+
+    Returns:
+        pd.DataFrame: One row per case and point.
+    """
+    p = points[points[quantity].notna()].copy()
+    order = {g: k for k, g in enumerate(grids or list(dict.fromkeys(p["grid"])))}
+    rank = p["grid"].map(order)
+    return p[rank == rank.groupby([p["case"], p["point"]]).transform("max")]
+
+
 def compare_variants(points, a, b, quantities=None, grids=None):
     """Differences between two variants, state by state and point by point.
 
@@ -93,10 +113,7 @@ def compare_variants(points, a, b, quantities=None, grids=None):
     quantities = [q for q in (quantities or COMPARE_QUANTITIES) if q in points]
     if not quantities:
         raise ValueError(f"None of the compared quantities is in the results (columns: {list(points.columns)})")
-    p = points[points["variant"].astype(str).isin([a, b]) & points[quantities[0]].notna()].copy()
-    order = {g: k for k, g in enumerate(grids or list(dict.fromkeys(p["grid"])))}
-    p["_rank"] = p["grid"].map(order)
-    p = p[p["_rank"] == p.groupby(["state", "point"])["_rank"].transform("max")]
+    p = finest_points(points[points["variant"].astype(str).isin([a, b])], quantities[0], grids)
     keys = ["state", "point"]
     A = p[p["variant"].astype(str) == a].set_index(keys)
     B = p[p["variant"].astype(str) == b].set_index(keys)
@@ -253,7 +270,8 @@ def _write_compare(cfg, out, finished, done, force):
 
 
 def postprocess(cfg, force=False, verbose=True):
-    """Block 4 of the project file: ``convergence.xlsx`` and the modes with a section (``extract``, ``compare``).
+    """Block 4 of the project file: ``convergence.xlsx`` and the modes with a section (``extract``, ``compare``,
+    ``observations``).
 
     Args:
         cfg (SwanConfig): Configuration.
@@ -286,7 +304,10 @@ def postprocess(cfg, force=False, verbose=True):
         rows.append({"output": f.name, "status": f"written ({len(conv)} rows)"})
     else:
         rows.append({"output": f.name, "status": "up to date"})
-    for mode, write in (("extract", _write_extract), ("compare", _write_compare)):
+    from .observations import write_observations
+
+    for mode, write in (("extract", _write_extract), ("compare", _write_compare),
+                        ("observations", write_observations)):
         section = cfg[mode]
         if section is not None and section.get("enabled", True) is not False:
             rows += write(cfg, out, finished, done, force)

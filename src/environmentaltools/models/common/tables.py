@@ -129,6 +129,9 @@ def write_tables(path, sheets, legend=None, highlight=None):
     """Write DataFrames as sheets of one Excel file: Arial, bold frozen header, filters, fitted widths and a
     ``legend`` sheet.
 
+    The file is written aside (``.<name>.tmp.xlsx``) and takes its name only when it is complete: a failed write
+    leaves the previous file (or none), never half a file that the workflows would take as up to date.
+
     Args:
         path (str | Path): Output file.
         sheets (dict): ``{sheet name: DataFrame}`` (the index is not written).
@@ -139,11 +142,22 @@ def write_tables(path, sheets, legend=None, highlight=None):
     Returns:
         Path: The written file.
     """
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.stem}.tmp{path.suffix}")
+    try:
+        _write_sheets(tmp, sheets, legend, highlight)
+        tmp.replace(path)
+    finally:
+        tmp.unlink(missing_ok=True)
+    return path
+
+
+def _write_sheets(path, sheets, legend, highlight):
+    """The body of :func:`write_tables`."""
     from openpyxl.styles import Alignment, Font, PatternFill
     from openpyxl.utils import get_column_letter
 
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
     with pd.ExcelWriter(path, engine="openpyxl") as xw:
         for name, df in sheets.items():
             df.to_excel(xw, sheet_name=name, index=False)
@@ -175,7 +189,6 @@ def write_tables(path, sheets, legend=None, highlight=None):
                 for j in range(f, len(df.columns)):
                     if str(row[j]) != str(row[r]):
                         ws.cell(i, j + 1).fill = fill
-    return path
 
 
 def folder_signature(folder, skip=()):

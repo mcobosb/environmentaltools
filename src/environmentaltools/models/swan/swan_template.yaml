@@ -146,3 +146,17 @@ compare: null                  # VARIANTS AGAINST A REFERENCE → compare/<a>_vs
 #   pairs: [[komen1, base]]    # other pairs [a, b]
 #   quantities: [hs, tps, dir] # compared quantities (columns of points.xlsx)
 #   maps: {cases: [storm], quantity: hs}   # maps of a − b for these states → compare/maps/<a>_vs_<b>_<state>.png
+
+observations: null             # THE MODEL AGAINST OBSERVATIONS (to calibrate) → observations/: observations.xlsx (sheet
+                               # summary: the variants side by side) and <variant>.png (series and model vs observed)
+# observations:
+#   file: inputs/buoys.csv     # (*) time (first column) and one column per station (m, s, °…); empty: no data
+#   stations: inputs/stations.csv   # (*) one row per station: name (a column of file), variable (hs, tps, dir…: a
+#                              #     column of points.xlsx), point (an output point), note
+#   start: null                # comparison period (null: the whole observations)
+#   end: null
+#   max_lag_minutes: 30        # an observation is paired with a model instant within this time
+#   model_series: null         # the model series: null → the cases with a date (states: time); or a table made
+#                              #     outside, as points.xlsx (time, point, quantities[, variant]), e.g. the series
+#                              #     rebuilt from representative states (environmentaltools.temporal.reconstruction)
+#   variants: null             # variants compared (null: every active variant)

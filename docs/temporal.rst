@@ -199,6 +199,11 @@ Event Analysis
 .. autofunction:: environmentaltools.temporal.extreme_indexes
 .. autofunction:: environmentaltools.temporal.near_events
 
+Model against Observations
+~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. autofunction:: environmentaltools.temporal.error_metrics
+
 References
 ----------
 
