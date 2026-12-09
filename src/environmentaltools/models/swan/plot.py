@@ -76,6 +76,63 @@ def plot_grids(cfg, ax=None, every=10, depth=True):
     return ax
 
 
+def plot_states(states, file_name=None, labels=12):
+    """Sea states as SWAN will read them, to check the table before running (``cases/states.png`` of ``prepare``).
+
+    Three panels: Hs against Tp, the wave directions (rose, radius Hs) and the wind (rose, radius the speed).
+    Directions are nautical (coming from, clockwise from North), as the workflow writes them: a table in another
+    convention, or with columns swapped, shows up here.
+
+    Args:
+        states (pd.DataFrame): Output of :func:`load_states` (``Hs``, ``Tp``, ``Dir`` and optionally ``Vv``,
+            ``DirV``).
+        file_name (str | Path | None): Save the figure here.
+        labels (int): Write the id of every state when there are at most this many.
+
+    Returns:
+        matplotlib.figure.Figure: The figure.
+    """
+    colour = plt.rcParams["axes.prop_cycle"].by_key()["color"][0]
+    named = len(states) <= labels
+    fig = plt.figure(figsize=(14, 4.6))
+    ax = fig.add_subplot(1, 3, 1)
+    ax.scatter(states["Tp"], states["Hs"], s=36, color=colour, edgecolor="white", linewidth=0.8, zorder=3)
+    ax.set_xlabel("Tp (s)")
+    ax.set_ylabel("Hs (m)")
+    ax.set_title(f"Sea states ({len(states)})")
+    ax.grid(color="0.9", lw=0.6)
+    ax.set_xlim(left=0)
+    ax.set_ylim(bottom=0)
+    if named:
+        for sid, r in states.iterrows():
+            ax.annotate(sid, (r["Tp"], r["Hs"]), xytext=(4, 4), textcoords="offset points", fontsize=8, color="0.3")
+    has_wind = "Vv" in states and "DirV" in states and states["Vv"].notna().any()
+    for k, (d, r, title) in enumerate([("Dir", "Hs", "Waves: direction (from), Hs (m)"),
+                                       ("DirV", "Vv", "Wind: direction (from), speed (m/s)")], 2):
+        ax = fig.add_subplot(1, 3, k, projection="polar")
+        ax.set_theta_zero_location("N")
+        ax.set_theta_direction(-1)                                  # nautical: clockwise from North
+        ax.set_title(title, pad=22)
+        ax.grid(color="0.85", lw=0.6)
+        if d == "DirV" and not has_wind:
+            ax.set_yticklabels([])
+            ax.text(0.5, 0.5, "no wind", transform=ax.transAxes, ha="center", va="center", color="0.4")
+            continue
+        theta = np.radians(states[d].to_numpy(dtype=float))
+        ax.scatter(theta, states[r], s=36, color=colour, edgecolor="white", linewidth=0.8, zorder=3)
+        ax.set_rmax(1.15 * np.nanmax(states[r].to_numpy(dtype=float)))
+        ax.set_rlabel_position(67.5)
+        ax.tick_params(axis="y", labelsize=8, labelcolor="0.4")
+        if named:
+            for sid, row in states.iterrows():
+                ax.annotate(sid, (np.radians(row[d]), row[r]), xytext=(4, 4), textcoords="offset points",
+                            fontsize=8, color="0.3")
+    fig.tight_layout(w_pad=3)
+    if file_name is not None:
+        fig.savefig(file_name, dpi=130, bbox_inches="tight")
+    return fig
+
+
 def _map_shape(cfg, grid):
     """Node shape ``(ny, nx)`` of the map of ``grid`` (whole grid or subgrid)."""
     sub = ((cfg["outputs"].get("maps") or {}).get(grid) or {}).get("subgrid")

@@ -205,8 +205,12 @@ def prepare(cfg, states=None, overwrite=False, overview=True, verbose=True):
             print(f"  folders no longer in the list (not removed): {len(others)} ({', '.join(others[:5])}…)")
     if overview:
         write_overview(cfg, man)
+        from .plot import plot_states                       # here: plot imports from this module
+        import matplotlib.pyplot as plt
+
+        plt.close(plot_states(states, cfg.overview_file.parent / "states.png"))
         if verbose:
-            print(f"Review before running: {cfg.overview_file}")
+            print(f"Review before running: {cfg.overview_file} and states.png")
     return man
 
 

@@ -245,6 +245,15 @@ def test_check_config_breaking_removed(project, capsys):
     assert "(variants: nb)" in out
 
 
+def test_states_figure(project):
+    """prepare draws the sea states next to cases_overview.xlsx; without wind columns the wind rose says so."""
+    swan.prepare(project, verbose=False)
+    assert (project.overview_file.parent / "states.png").exists()
+    states = swan.load_states(project).drop(columns=["Vv", "DirV"])
+    fig = swan.plot_states(states)
+    assert len(fig.axes) == 3 and any(t.get_text() == "no wind" for t in fig.axes[2].texts)
+
+
 def test_postprocess_and_command_line(project, tmp_path):
     from environmentaltools.models.swan.__main__ import main
 

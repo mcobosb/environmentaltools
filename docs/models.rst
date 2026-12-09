@@ -115,6 +115,7 @@ the minimal example and the common problems): :doc:`models/swan`.
    spectrum_parameters
    summary
    plot_grids
+   plot_states
    plot_map
    plot_case_maps
    plot_wave_field

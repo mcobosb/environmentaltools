@@ -39,7 +39,7 @@ from .run import run, swan_executable
 from .read import (quantity_columns, read_map, read_points, read_print, read_spectra, read_spectra_case,
                    spectrum_parameters,
                    read_table, summary)
-from .plot import inspect_grids, plot_case_maps, plot_grids, plot_map, plot_wave_field
+from .plot import inspect_grids, plot_case_maps, plot_grids, plot_map, plot_states, plot_wave_field
 from .postprocess import map_cases, postprocess
 
 __all__ = [
@@ -50,5 +50,5 @@ __all__ = [
     "run", "swan_executable",
     "quantity_columns", "read_map", "read_points", "read_print", "read_spectra", "read_spectra_case", "spectrum_parameters",
     "read_table", "summary",
-    "inspect_grids", "plot_case_maps", "plot_grids", "plot_map", "plot_wave_field",
+    "inspect_grids", "plot_case_maps", "plot_grids", "plot_map", "plot_states", "plot_wave_field",
 ]

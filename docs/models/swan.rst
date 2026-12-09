@@ -569,8 +569,8 @@ Step 9. Prepare the cases and review them
 -----------------------------------------
 
 :You need: steps 5 to 8.
-:You get: one folder per case in ``cases/`` (what SWAN reads) and
-   ``cases/cases_overview.xlsx``.
+:You get: one folder per case in ``cases/`` (what SWAN reads),
+   ``cases/cases_overview.xlsx`` and ``cases/states.png``.
 
 .. code-block:: bash
 
@@ -585,9 +585,15 @@ becomes pending), the rest are kept. It writes:
 - ``cases/<case>/``: one command file per grid (``INPUT_<k>_<grid>``, in the
   order they run) and ``case.json`` (state, variant, stages);
 - ``cases/cases.csv``: one row per case with its state, variant and status;
-- ``cases/cases_overview.xlsx`` (:func:`write_overview`).
+- ``cases/cases_overview.xlsx`` (:func:`write_overview`);
+- ``cases/states.png`` (:func:`plot_states`): the sea states as SWAN will
+  read them: Hs against Tp, and the directions (coming from) with Hs and
+  with the wind speed.
 
-:Check: **before running**, ``cases_overview.xlsx``: the sheet ``cases`` (every
+:Check: **before running**, ``states.png``: the states where you expect them
+   (a table in another convention of direction, or with its columns swapped,
+   shows up here: SWAN computes with whatever it is given). Then
+   ``cases_overview.xlsx``: the sheet ``cases`` (every
    case with its sea state, as read from your table and as written), the sheet
    ``variants`` (every value a variant can change, base and variants side by
    side, in orange what a variant changes) and the sheet ``grids`` (grids in
