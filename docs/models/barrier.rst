@@ -158,25 +158,53 @@ Every command of the steps is ``python -m environmentaltools.models.barrier
 Step 1. Compile BARRIER
 -----------------------
 
-:You need: a C++20 compiler, CMake, ``netcdf`` and ``yaml-cpp`` (found with
-   ``pkg-config``) and, optionally, OpenMP.
+:You need: conda (e.g. `Miniforge <https://github.com/conda-forge/miniforge>`_)
+   and git. Nothing else: the compiler, CMake, ``netcdf``, ``yaml-cpp`` and
+   OpenMP come in a conda environment of their own, the same on macOS and
+   Linux/WSL, without administrator rights and without touching the system.
 :You get: the executable ``build/barrier``.
 
-Install the libraries and compile, once per computer::
+Create the build environment, once per computer::
 
-    # macOS
-    brew install cmake netcdf yaml-cpp libomp pkg-config
-    # Ubuntu / WSL
-    sudo apt-get install build-essential cmake pkg-config libnetcdf-dev libyaml-cpp-dev libomp-dev
+    mamba create -n barrier-build -c conda-forge cmake make pkg-config cxx-compiler libnetcdf yaml-cpp llvm-openmp
 
+Then clone and compile, with the environment active::
+
+    conda activate barrier-build
     git clone https://github.com/mcobosb/Barrier.git
     cd Barrier
-    cmake -B build -DCMAKE_BUILD_TYPE=ReleaseFast
+    # macOS
+    cmake -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo
+    # Linux / WSL
+    cmake -B build
     cmake --build build -j 4
+    conda deactivate
     # the executable is build/barrier
+
+- **On macOS, ``RelWithDebInfo``.** BARRIER's default build type
+  (``ReleaseFast``, also ``Release``) passes options of the Linux linker
+  (``-Wl,--gc-sections``, ``-Wl,--strip-all``) and fails on macOS with
+  ``ld: unknown option: --gc-sections``. ``RelWithDebInfo`` is optimised as
+  well (``-O3``, link-time optimisation).
+- With ``conda activate``, CMake takes the compiler and the libraries of the
+  environment, and the executable keeps the path to them: it runs later
+  without activating the environment. Do not remove the environment.
+- **Not with Homebrew** (macOS): Apple's compiler does not find Homebrew's
+  ``libomp`` without extra options (BARRIER would run without OpenMP), and
+  libraries from Homebrew and conda mixed in one build can link wrong
+  versions.
+- On Linux/WSL the system packages also work
+  (``sudo apt-get install build-essential cmake pkg-config libnetcdf-dev
+  libyaml-cpp-dev libomp-dev``, then the same ``cmake`` lines).
+- To compile again after a ``git pull``: ``conda activate barrier-build``
+  and ``cmake --build build -j 4``.
 
 Use one build folder per computer: a binary built on WSL/Linux does not run on
 macOS and vice versa (see `Annex D. Common problems`_, *Exec format error*).
+
+Checked on macOS (Apple silicon) on 2026-12-09: a new environment, the
+repository cloned from GitHub, ``RelWithDebInfo``: compiled in 8 s, with
+OpenMP, and the project of step 3 runs.
 
 :Check: ``build/barrier`` runs: with no arguments it prints its banner, the
    error ``No configuration file detected`` and its usage (``barrier
