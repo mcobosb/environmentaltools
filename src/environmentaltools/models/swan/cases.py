@@ -14,7 +14,11 @@ COMMON = "_common"
 
 
 def load_states(cfg, states=None):
-    """Sea states as a DataFrame with standard columns ``Hs, Tp, Dir, Vv, DirV[, spreading, level]``.
+    """Sea states as a DataFrame with standard columns ``Hs, Tp, Dir, Vv, DirV[, spreading, level, time]``.
+
+    With ``states: time`` (a column of dates) every state is an instant: its cases form a time series, and the
+    results at the points carry the date (``time`` in :func:`read_points` and ``points.xlsx``). Without ``id``, the
+    states are then named after their date (``20210101T0000``), so that the case folders sort in time.
 
     Args:
         cfg (SwanConfig): Configuration (``states`` section gives the file, the
@@ -33,8 +37,18 @@ def load_states(cfg, states=None):
         states = (pd.read_excel(f, sheet_name=st.get("sheet") or 0) if f.suffix.lower() in (".xlsx", ".xls")
                   else pd.read_csv(f))
     df = states.copy()
+    time = None
+    if st.get("time"):
+        if st["time"] not in df:
+            raise ValueError(f"States without the column '{st['time']}' (states: time:)")
+        time = pd.to_datetime(df[st["time"]])
+        repeated = time[time.duplicated()]
+        if len(repeated):
+            raise ValueError(f"States with repeated dates (states: time: {st['time']}): {repeated.iloc[0]}")
     if st.get("id"):
         df = df.set_index(st["id"])
+    elif time is not None:
+        df.index = time.dt.strftime("%Y%m%dT%H%M" if (time.dt.second == 0).all() else "%Y%m%dT%H%M%S")
     df.index = df.index.map(str)
     out = pd.DataFrame(index=df.index)
     for std, col in st["columns"].items():
@@ -43,6 +57,8 @@ def load_states(cfg, states=None):
     missing = {"Hs", "Tp", "Dir"} - set(out)
     if missing:
         raise ValueError(f"States without columns {missing} (check states: columns:)")
+    if time is not None:
+        out["time"] = time.to_numpy()
     return out.join(df.add_prefix("in_"))
 
 
@@ -159,8 +175,8 @@ def prepare(cfg, states=None, overwrite=False, overview=True, verbose=True):
         k = position[sid]
         c = cfg.variant(var)
         d = root / case
-        st = {k_: (None if pd.isna(v) else float(v)) for k_, v in states.loc[sid].items()
-              if not str(k_).startswith("in_")}
+        st = {k_: (None if pd.isna(v) else pd.Timestamp(v).isoformat() if k_ == "time" else float(v))
+              for k_, v in states.loc[sid].items() if not str(k_).startswith("in_")}
         st["case"] = case
         stages, texts = [], {}
         for n, name in enumerate(c.grid_names, 1):

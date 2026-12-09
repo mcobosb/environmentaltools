@@ -93,7 +93,9 @@ outputs:
 # Sea states (one case per state and variant). Directions are nautical (coming from).
 states:
   file: inputs/states.csv      # CSV or Excel
-  id: id                       # id column (null → row index)
+  id: id                       # id column (null → row index, or the date with time)
+  time: null                   # column with the date of each state, e.g. date: every state is an instant and the
+                               # results at the points form a time series (points.xlsx, column time)
   columns: {Hs: Hs, Tp: Tp, Dir: DirM, Vv: Vv, DirV: DirV, spreading: null, level: null}
   min_wind: 0.01               # wind speeds below this are raised to it (SWAN 41.51 fails with 0 m/s)
 

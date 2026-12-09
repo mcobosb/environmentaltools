@@ -69,6 +69,7 @@ DEFAULTS = {
         "file": None,
         "sheet": None,
         "id": None,
+        "time": None,             # column with the date of each state (its cases then form a time series)
         "columns": {"Hs": "Hs", "Tp": "Tp", "Dir": "DirM", "Vv": "Vv", "DirV": "DirV", "spreading": None,
                     "level": None},
         "min_wind": 0.01,

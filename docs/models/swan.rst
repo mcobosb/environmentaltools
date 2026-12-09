@@ -304,9 +304,12 @@ join, and save the result as one file.
 at the open-sea boundary: Hs (m), Tp (s), mean direction (° nautical) and,
 optionally, wind speed (m/s) and direction (° nautical), directional
 spreading and water level. Checklist: directions nautical (coming from); one
-id per row, also the name of its folder. They usually come from a long series
-(a hindcast or a buoy, see :doc:`../download`) reduced to a few hundred states
-with the maximum dissimilarity algorithm
+id per row, also the name of its folder; a date per row when the states are
+instants of a series (no date repeated). How the table is made is up to you:
+one state; every instant of a short series (a storm hour by hour: its cases
+are then a time series, step 8); or a long series (a hindcast or a buoy, see
+:doc:`../download`) reduced to a few hundred states with the maximum
+dissimilarity algorithm
 (:func:`~environmentaltools.temporal.maximum_dissimilarity_algorithm`).
 
 **The output points.** A csv with ``name, x, y`` in the coordinates of the
@@ -509,6 +512,7 @@ Step 8. Define the cases
    states:
      file: inputs/states.csv      # csv or Excel (sheet: for a sheet)
      id: id                       # column with the name of each state (and of its folder)
+     time: null                   # column with the date of each state, when they are instants of a series
      columns: {Hs: Hs, Tp: Tp, Dir: DirM, Vv: Vv, DirV: DirV, spreading: null, level: null}
      min_wind: 0.01
 
@@ -530,7 +534,14 @@ Step 8. Define the cases
      - Optional: directional spreading of the boundary spectrum and water level
        (m) of that state; else those of the project file.
 
-Other columns (a date, a weight…) are allowed and ignored.
+**States with a date** (``time``: the column of dates, in any format pandas
+reads): every state is an instant of a series, so the results at the points
+form a time series (``points.xlsx`` and :func:`read_points` have a column
+``time``). Without ``id`` the states are named after their date
+(``20210110T0300``), and the case folders sort in time. Use it to run every
+hour of a short series (a storm) as it is.
+
+Other columns (a weight, a note…) are allowed and ignored.
 
 **Variants** (optional): changes of the model run with every state, to
 calibrate or for a sensitivity analysis. Best in a table (``variants_file``,

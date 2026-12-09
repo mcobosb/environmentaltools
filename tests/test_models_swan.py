@@ -245,6 +245,27 @@ def test_check_config_breaking_removed(project, capsys):
     assert "(variants: nb)" in out
 
 
+def test_states_with_dates(project, tmp_path):
+    """states: time makes every state an instant: named after its date without id, stored in case.json (so that
+    read_points gives a time series); repeated dates are an error; an id column still names the states."""
+    pd.DataFrame({"name": ["a", "b"], "date": ["2021-01-10 00:00", "2021-01-10 01:00"], "Hs": [1.5, 3.0],
+                  "Tp": [6.0, 9.0], "DirM": [250.0, 80.0], "Vv": [5.0, 12.0],
+                  "DirV": [260.0, 70.0]}).to_csv(tmp_path / "ts.csv", index=False)
+    cfg = swan.load_config(project.file, {"states": {"file": "ts.csv", "id": None, "time": "date"}, "variants": {}})
+    states = swan.load_states(cfg)
+    assert list(states.index) == ["20210110T0000", "20210110T0100"]
+    assert states["time"].iloc[1] == pd.Timestamp("2021-01-10 01:00")
+    swan.prepare(cfg, verbose=False)
+    meta = json.loads((cfg.cases_dir / "20210110T0100" / "case.json").read_text())
+    assert meta["values"]["time"] == "2021-01-10T01:00:00" and meta["values"]["Hs"] == 3.0
+    named = swan.load_config(project.file, {"states": {"file": "ts.csv", "id": "name", "time": "date"}})
+    assert list(swan.load_states(named).index) == ["a", "b"]
+    pd.DataFrame({"date": ["2021-01-10", "2021-01-10"], "Hs": [1, 2], "Tp": [6, 9], "DirM": [0, 0]}).to_csv(
+        tmp_path / "rep.csv", index=False)
+    with pytest.raises(ValueError, match="repeated dates"):
+        swan.load_states(swan.load_config(project.file, {"states": {"file": "rep.csv", "id": None, "time": "date"}}))
+
+
 def test_states_figure(project):
     """prepare draws the sea states next to cases_overview.xlsx; without wind columns the wind rose says so."""
     swan.prepare(project, verbose=False)

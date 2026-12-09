@@ -177,7 +177,7 @@ def read_points(cfg, cases=None, grids=None):
     """Point results of finished cases as one long DataFrame.
 
     Columns: ``case, state, variant, grid, point`` + output quantities + the
-    sea state of the case (``Hs, Tp, Dir…``).
+    sea state of the case (``Hs, Tp, Dir…``, and ``time`` when the states have a date).
     """
     pts = pd.read_csv(cfg.cases_dir / "_common" / "points.csv")
     q = cfg["outputs"]["point_quantities"]
@@ -201,7 +201,10 @@ def read_points(cfg, cases=None, grids=None):
                 if k_ != "case":
                     t[k_] = v
             rows.append(t)
-    return pd.concat(rows, ignore_index=True) if rows else pd.DataFrame()
+    out = pd.concat(rows, ignore_index=True) if rows else pd.DataFrame()
+    if "time" in out:                                   # states with a date (states: time)
+        out["time"] = pd.to_datetime(out["time"])
+    return out
 
 
 def read_map(cfg, case, grid, folder=None):
