@@ -266,18 +266,9 @@ Step 3. Check the installation with the idealised channel
   (``postprocess/``: series at three points in ``extract/`` and
   ``001_manning_x1.1`` against ``base_case`` in ``compare/``). A few seconds.
 
-:Check: the screen ends with both cases ``done`` and the differences of
-   ``001_manning_x1.1`` with the reference (RMSE of 2 cm in level and 0.28 psu in
-   salinity), and:
-
-   - ``postprocess/extract/base_case/timeseries_eta.png``: a tide of ±1.00 m at the
-     mouth that grows slightly upstream (−1.10 to +1.21 m at km 19);
-   - ``postprocess/extract/base_case/along_channel_S.png``: the salt enters and settles
-     in about 5 days; at the end the tidal-mean salinity is above 1 psu up to
-     km 14 and above 10 psu up to km 7.5;
-   - ``postprocess/compare/001_manning_x1.1_vs_base_case.png``: both cases almost on top of
-     each other, in level over the first days and in tidal-mean salinity at
-     four stations.
+:Check: both cases end ``OK`` in the run and ``done`` in the table of the
+   analysis at the end of the screen, and ``postprocess/`` has the figures
+   of ``extract/`` and ``compare/``.
 
 The project file ``barrier.yaml`` is the only file you edit from now on.
 Every option is explained in the file itself, in four blocks in the order of
@@ -1424,16 +1415,8 @@ seconds:
 .. literalinclude:: barrier_files/minimal_example.py
    :language: python
 
-Expected result (BARRIER, MacCormack build of November 2026): the tide of
-±1.00 m at the mouth grows slightly upstream (−1.06 to +1.16 m at km 10,
-−1.10 to +1.21 m at the head, km 19), the salinity stays
-between 0 and 36 psu, and the rougher case differs from the reference by up to
-8 cm in level (RMSE 4 cm) and 0.75 psu in salinity (RMSE)::
-
-      mode              output status  rmse_eta     rmse_Q   rmse_S     rmse_A
-   extract           reference   done       NaN        NaN      NaN        NaN
-   extract               rough   done       NaN        NaN      NaN        NaN
-   compare  rough vs reference   done  0.041741  31.452627  0.74603  12.522442
+Expected result: both cases run and the last line prints the table of the
+analysis, with every output ``done``.
 
 **Validation of the module.** The tests (``tests/test_models_barrier.py``) do
 not need BARRIER: they check the CSV round trip, the profiles of section
