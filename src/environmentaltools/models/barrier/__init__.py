@@ -46,9 +46,9 @@ from .config import (TEMPLATE, BarrierProject, check_config, input_files, load_p
                      read_config, start_date, write_config)
 from .inputs import (CROSS_SECTION_COLUMNS, MONOTONIC, check_cross_sections, fix_cross_sections, read_csv,
                      section_profile, set_section_parameter, write_csv, write_series, write_tributaries)
-from .geometry import (ALONG_COLUMNS, GEOMETRY_COLUMNS, build_geometry, copy_downstream, crossing_sections,
-                       geometry_from_files, plot_geometry, plot_geometry_zoom, prepare_base, prepare_geometry,
-                       prismatic_geometry, read_axis, read_xyz, sample_profiles, section_lines, section_points,
+from .geometry import (ALONG_COLUMNS, BED_RIDGE_WARNING, GEOMETRY_COLUMNS, bed_ridge, build_geometry,
+                       copy_downstream, crossing_sections, geometry_from_files, plot_geometry, plot_geometry_zoom,
+                       prepare_base, prepare_geometry, prismatic_geometry, read_axis, read_xyz, sample_profiles, section_lines, section_points,
                        section_table, smooth_sections)
 from .parameters import PARAMETER_COLUMNS, apply_parameters, prepare_parameters, read_profile
 from .base_case import harmonic_tide, new_base_case, prepare_simulation, read_series
@@ -71,7 +71,8 @@ __all__ = [
     "CROSS_SECTION_COLUMNS", "MONOTONIC", "read_csv", "write_csv", "write_series", "write_tributaries",
     "section_profile", "set_section_parameter", "check_cross_sections", "fix_cross_sections",
     "ALONG_COLUMNS", "read_axis", "read_xyz", "section_lines", "section_points", "sample_profiles", "section_table",
-    "smooth_sections", "copy_downstream", "crossing_sections", "build_geometry", "prismatic_geometry",
+    "bed_ridge", "BED_RIDGE_WARNING", "smooth_sections", "copy_downstream", "crossing_sections", "build_geometry",
+    "prismatic_geometry",
     "geometry_from_files", "GEOMETRY_COLUMNS", "plot_geometry", "plot_geometry_zoom", "prepare_geometry",
     "PARAMETER_COLUMNS", "apply_parameters", "read_profile", "prepare_parameters",
     "new_base_case", "harmonic_tide", "read_series", "prepare_simulation", "prepare_base",

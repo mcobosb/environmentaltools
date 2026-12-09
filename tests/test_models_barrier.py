@@ -643,6 +643,29 @@ def test_crossing_sections_in_a_sharp_bend(capsys):
     assert "cross the next one" in capsys.readouterr().out
 
 
+def test_bed_in_another_channel(capsys):
+    """A deeper channel reached by long profiles takes the bed: bed_ridge warns and draws that reach first;
+    bed_half_width fixes it."""
+    from environmentaltools.models.barrier.geometry import zoom_reaches
+
+    X, Y = np.meshgrid(np.arange(-500, 4501, 50.0), np.arange(-400, 401, 2.0))
+    other = (np.abs(Y - 250) <= 50) & (np.abs(X - 2000) <= 100)                  # a deeper pond 250 m away, 200 m long
+    z = np.where(np.abs(Y) <= 50, -5.0, np.where(other, -6.0, 3.0))
+    pts = pd.DataFrame({"x": X.ravel(), "y": Y.ravel(), "z": z.ravel()})
+    kw = dict(dx=200, half_width=350, top_level=2, profile_step=2, level_step=0.5)
+    _, _, report = barrier.build_geometry(pts, [[0, 0], [4000, 0]], **kw)
+    flagged = report[report["bed_ridge"] > barrier.BED_RIDGE_WARNING]
+    assert flagged["x"].tolist() == [2000] and flagged["bed"].iloc[0] == -6
+    assert flagged["bed_ridge"].iloc[0] == 8.0                                     # +3 m above an axis at −5 m
+    assert (report.drop(flagged.index)["bed_ridge"] == 0).all()
+    assert "1 sections with the bed in another channel, behind ground up to 8.0 m above the axis" in \
+        capsys.readouterr().out
+    assert zoom_reaches(report, n=1) == [2.0]                                       # first reach on the warning
+    _, _, report = barrier.build_geometry(pts, [[0, 0], [4000, 0]], bed_half_width=100, **kw)
+    assert (report["bed"] == -5).all() and (report["bed_ridge"] == 0).all()
+    assert "another channel" not in capsys.readouterr().out
+
+
 def test_read_xyz_with_and_without_header(tmp_path):
     (tmp_path / "a.xyz").write_text("1 2 -3.5\n4 5 1.0e+00\n")
     (tmp_path / "b.csv").write_text("X,Y,Z\n1,2,-3.5\n4,5,1\n")

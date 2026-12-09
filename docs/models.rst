@@ -263,6 +263,7 @@ Step by step from scratch, from compiling BARRIER to analysing the results
    section_points
    sample_profiles
    section_table
+   bed_ridge
    smooth_sections
    copy_downstream
    crossing_sections

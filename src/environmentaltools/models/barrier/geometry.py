@@ -37,6 +37,9 @@ ALONG_COLUMNS = ["x", "z", "nmann", "xutm", "yutm", "AngMd", "AngMi", "beta", "S
 GEOMETRY_COLUMNS = ["x", "z", "xutm", "yutm", "AngMd", "AngMi"]
 #: Suffixes read as xyz points (anything else is opened as a raster).
 XYZ_SUFFIXES = (".xyz", ".csv", ".txt", ".dat")
+#: A section whose bed is behind ground higher than this above the axis (m, :func:`bed_ridge`) is reported: its bed
+#: is in another channel.
+BED_RIDGE_WARNING = 1.0
 
 
 def _wrap(angle):
@@ -250,6 +253,30 @@ def section_table(s, z, x=0.0, level_step=0.05, top_level=None, bed_half_width=N
     return pd.DataFrame(rows)
 
 
+def bed_ridge(s, z, bed_offset):
+    """Height of the highest ground between the bed and the axis above the ground at the axis (m).
+
+    About 0 when the bed is in the channel of the axis; large when it is in another channel, behind higher ground
+    (e.g. a meander or a parallel channel reached by a long profile without ``bed_half_width``): the table of the
+    section is then that of the other channel, and the axis gets wet only when the water tops that ground. In the
+    Guadalquivir (sections every 200 m) it was below 0.6 m in the channel and 14 m where the bed fell 3 km away.
+
+    Args:
+        s (array_like): Offsets of the profile points (m from the axis, left < 0).
+        z (array_like): Elevations of the profile.
+        bed_offset (float): Position of the bed (m from the axis).
+
+    Returns:
+        float: The height (m); NaN when the DEM has no data at the axis.
+    """
+    s, z = np.asarray(s, dtype=float), np.asarray(z, dtype=float)
+    ia, ib = int(np.argmin(np.abs(s))), int(np.argmin(np.abs(s - bed_offset)))
+    if np.isnan(z[ia]):
+        return np.nan
+    lo, hi = sorted((ia, ib))
+    return float(np.nanmax(z[lo:hi + 1]) - z[ia])
+
+
 def smooth_sections(cs, sigma, level_step=0.05):
     """Tables of the sections averaged with their neighbours along the channel (Gaussian filter in distance).
 
@@ -352,12 +379,13 @@ def crossing_sections(sections, cs, level=None):
 
 
 def _finish(cs, sections, top_level, check_level, nmann, kh, out_dir, verbose, open_end=None, bed_offset=None,
-            bed=None):
+            bed=None, bed_ridge=None):
     """Along-channel table, report, warnings and files of a geometry (shared by :func:`build_geometry`,
     :func:`prismatic_geometry` and :func:`geometry_from_files`). ``bed``: the bed of each section as given (else the
-    lowest ``z`` of its table)."""
+    lowest ``z`` of its table); ``bed_ridge``: see :func:`bed_ridge` (NaN without a profile)."""
     open_end = pd.Series(False, index=sections["x"]) if open_end is None else open_end
     bed_offset = pd.Series(0.0, index=sections["x"]) if bed_offset is None else bed_offset
+    bed_ridge = pd.Series(np.nan, index=sections["x"]) if bed_ridge is None else bed_ridge
     beds = cs.groupby("x", sort=True)["z"].first() if bed is None else \
         pd.Series(np.asarray(bed, dtype=float), index=sections["x"].to_numpy())
     along = pd.DataFrame({"x": sections["x"], "z": sections["x"].map(beds), "nmann": float(nmann),
@@ -371,7 +399,7 @@ def _finish(cs, sections, top_level, check_level, nmann, kh, out_dir, verbose, o
     area = np.array([_value_at(tables[x], level, "A") for x in sections["x"]])
     report = pd.DataFrame({
         "x": sections["x"], "km": distance_to_mouth(sections["x"]).round(3), "bed": sections["x"].map(beds),
-        "bed_offset": sections["x"].map(bed_offset),
+        "bed_offset": sections["x"].map(bed_offset), "bed_ridge": sections["x"].map(bed_ridge),
         "width": [_value_at(tables[x], level, "B") for x in sections["x"]], "area": area,
         "area_jump": np.r_[np.nan, np.abs(np.diff(np.log(np.where(area > 0, area, np.nan))))],
         "open_end": sections["x"].map(open_end).to_numpy(dtype=bool)})
@@ -382,6 +410,11 @@ def _finish(cs, sections, top_level, check_level, nmann, kh, out_dir, verbose, o
     warnings = []
     if len(bad):
         warnings.append(f"{bad['x'].nunique()} sections with non-monotonic tables (see check_cross_sections)")
+    other = report[report["bed_ridge"] > BED_RIDGE_WARNING]
+    if len(other):
+        warnings.append(f"{len(other)} sections with the bed in another channel, behind ground up to "
+                        f"{other['bed_ridge'].max():.1f} m above the axis (bed_ridge > {BED_RIDGE_WARNING:g} m; give "
+                        f"bed_half_width): x = {', '.join(f'{x:g}' for x in other['x'].iloc[:10])}")
     if report["open_end"].any():
         warnings.append(f"{int(report['open_end'].sum())} sections where the water reaches the end of the profile "
                         f"or a gap of the DEM at {top_level:g} m (give a larger half_width, or check the DEM)")
@@ -443,8 +476,9 @@ def build_geometry(dem, axis=None, dx=None, half_width=None, top_level=None, sec
     Returns:
         tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]: ``cross_sections`` and ``along_channel`` (as BARRIER reads
         them) and a ``report`` with one row per section: ``x``, ``km`` (to the mouth), ``bed``, ``bed_offset`` (m
-        from the axis), ``width`` and ``area`` (at ``check_level``), ``area_jump`` (change of that area from the
-        previous section, ``|Δ ln A|``), ``open_end`` (at ``top_level``) and ``crosses_next`` (at ``check_level``).
+        from the axis), ``bed_ridge`` (:func:`bed_ridge`), ``width`` and ``area`` (at ``check_level``), ``area_jump``
+        (change of that area from the previous section, ``|Δ ln A|``), ``open_end`` (at ``top_level``) and
+        ``crosses_next`` (at ``check_level``).
     """
     if sections is None:
         if axis is None or dx is None:
@@ -461,12 +495,14 @@ def build_geometry(dem, axis=None, dx=None, half_width=None, top_level=None, sec
     raw = pd.concat(tabs, ignore_index=True)
     open_end = raw.groupby("x", sort=True)["open_end"].last()
     bed_offset = pd.Series([t["xl"].iloc[0] for t in tabs], index=sections["x"])
+    ridge = pd.Series([bed_ridge(s, prof[i], bed_offset.iloc[i]) for i in range(len(sections))], index=sections["x"])
     cs = copy_downstream(raw[CROSS_SECTION_COLUMNS], downstream_copies)
     if smooth:
         cs = copy_downstream(smooth_sections(cs, smooth, level_step), downstream_copies)
     cs = cs.sort_values(["x", "eta"], kind="mergesort").reset_index(drop=True)
 
-    return _finish(cs, sections, top_level, check_level, nmann, kh, out_dir, verbose, open_end, bed_offset)
+    return _finish(cs, sections, top_level, check_level, nmann, kh, out_dir, verbose, open_end, bed_offset,
+                   bed_ridge=ridge)
 
 
 def _along_values(x, spec, name):
@@ -962,6 +998,8 @@ def prepare_geometry(project, force=False, verbose=True):
         "km": "Distance to the mouth (km)",
         "bed": "Bed elevation (m)",
         "bed_offset": "Position of the bed point (m from the axis, left < 0)",
+        "bed_ridge": f"Highest ground between the bed and the axis, above the ground at the axis (m); more than "
+                     f"{BED_RIDGE_WARNING:g} m: the bed is in another channel (give bed_half_width)",
         "width, area": "Width B (m) and area A (m²) at check_level (top_level if not given)",
         "area_jump": "Change of the area from the previous section, |Δ ln A| (large jumps: use smooth)",
         "open_end": "The water reaches the end of the profile or a gap of the DEM at top_level",
@@ -976,12 +1014,14 @@ def prepare_geometry(project, force=False, verbose=True):
 
 def zoom_reaches(report, n=4, window_km=3.0, common=0.1):
     """Centres (km to the mouth) of the reaches of :func:`plot_geometry_zoom`: first the sections with warnings
-    (crossing the next one, then the water reaching the end of the profile), at least ``window_km`` apart; the rest
-    evenly spread. A warning of more than ``common`` of the sections (e.g. open ends in wide marshes) does not choose
-    reaches: they would all fall together."""
+    (the bed in another channel, crossing the next one, then the water reaching the end of the profile), at least
+    ``window_km`` apart; the rest evenly spread. A warning of more than ``common`` of the sections (e.g. open ends
+    in wide marshes) does not choose reaches: they would all fall together."""
     km = report["km"].to_numpy(dtype=float)
-    flagged = [report.loc[report[c].astype(bool), "km"].to_numpy(dtype=float) for c in ("crosses_next", "open_end")
-               if c in report and 0 < report[c].astype(bool).mean() <= common]
+    flags = {c: report[c].astype(bool) for c in ("crosses_next", "open_end") if c in report}
+    if "bed_ridge" in report:
+        flags = {"bed_ridge": report["bed_ridge"] > BED_RIDGE_WARNING, **flags}
+    flagged = [report.loc[f, "km"].to_numpy(dtype=float) for f in flags.values() if 0 < f.mean() <= common]
     picked = []
     for k in [*np.concatenate(flagged), *np.linspace(0.12, 0.88, n) * km.max()] if flagged else \
             np.linspace(0.12, 0.88, n) * km.max():

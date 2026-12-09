@@ -374,7 +374,8 @@ relative to the project file):
 Other options: ``axis_smooth`` (m, smoothing of the axis for the direction of
 the sections), ``level_step`` (vertical step of the tables, 0.05 m),
 ``bed_half_width`` (search the bed only near the axis, e.g. to skip a deeper
-dock), ``downstream_copies`` (the last sections copied from the one before
+dock or another channel reached by long profiles in a meander),
+``downstream_copies`` (the last sections copied from the one before
 them). Values that change along the channel take
 ``{points: [[km, value], ...], coordinate: km}``.
 
@@ -498,6 +499,13 @@ angles (``GEOMETRY_COLUMNS``); step 7 adds the parameters to them to write
         - The wet line at ``check_level`` crosses the next section (in a
           bend)
         - A larger ``axis_smooth`` or ``dx``
+      * - ``bed_ridge``
+        - Highest ground between the bed and the axis, above the ground at
+          the axis (m). More than 1 m: the bed is in another channel (in the
+          Guadalquivir, 3 km away behind +10 m of ground) and the table is
+          that of the other channel
+        - ``bed_half_width`` (a few hundred metres: the bed is then searched
+          near the axis)
       * - ``area_jump``
         - Change of the area between neighbours, ``|Δ ln A|``
         - Large jumps: ``smooth``
