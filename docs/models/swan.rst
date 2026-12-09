@@ -8,7 +8,7 @@ twelve steps, in the order of the work: install the model, check that it runs,
 prepare your data, build the model, define the cases, run them and analyse
 them. Every step says what you need, what you do, what you get and how to check
 it before going on. The annexes at the end hold the details: the SWAN files,
-the outputs, the parameters, the common problems. The reference of every
+the outputs, the parameters, the common problems, every option. The reference of every
 function is in :doc:`../models` (section *SWAN*).
 
 .. contents:: On this page
@@ -992,3 +992,278 @@ module was also validated against Delft3D-WAVE 4.07 (its SWAN 41.51) with the
 nested curvilinear grids of a real coast (Zonation and bias article, 2026):
 the grid coordinates, bathymetry and nesting points are identical to those of
 Delft3D-WAVE, and the results at the points agree within ±0.4 %.
+
+
+Annex G. Every option of swan.yaml
+----------------------------------
+
+Every key of ``swan.yaml`` that becomes a SWAN command: the command the
+workflow writes (with the value of the project template), what SWAN 41.51 does
+without it, and notes. The defaults of SWAN are taken from its source code
+(``swanmain.ftn``, ``swanpre1.ftn``, ``swanpre2.ftn``); what happens when a
+command is removed or changed was checked with runs of the idealised beach of
+step 3 (three states, a variant per change). The keys of the workflow itself
+(folders, executable, threads…) are explained in the project template.
+
+``physics`` and ``numerics`` are written **verbatim and in order**: any other
+SWAN command goes there as one more entry (``triad: TRIAD``,
+``diffraction: DIFFRAC``, ``no_breaking: OFF BREAKING``…), in the project file
+or as a column of the variants table. ``off`` in the variants table (or
+``null`` in the project file) removes a command, and then SWAN uses **its own
+default**, which is not always "switched off": see ``physics.breaking``.
+
+**set** (``SET``)
+
+.. list-table::
+   :header-rows: 1
+   :widths: 20 20 20 40
+
+   * - Key
+     - Written
+     - Without it (SWAN)
+     - Notes
+   * - ``level``
+     - ``LEVEL=0.00``
+     - 0
+     - Water level added to the depths (m). A ``level`` column of the states
+       table overrides it for each state.
+   * - ``nor``
+     - ``NOR=90.00``
+     - 90
+     - Direction of North in the grid (° from the x axis): 90 when y points
+       North.
+   * - ``depmin``
+     - ``DEPMIN=0.05``
+     - 0.05
+     - Minimum depth (m): shallower nodes are dry. The workflow also writes
+       it as the depth of dry nodes in ``bottom_<grid>.txt``.
+   * - ``maxmes``
+     - ``MAXMES=1000``
+     - 200
+     - Maximum number of messages in ``PRINT``.
+   * - ``maxerr``
+     - ``MAXERR=2``
+     - 1
+     - Highest level of message with which SWAN still computes (1 warnings,
+       2 errors that SWAN can repair, 3 severe). With 2, as Delft3D-WAVE,
+       SWAN runs **in spite of** errors of level 2: read ``PRINT`` (step 11).
+   * - ``grav``, ``rho``
+     - ``GRAV=9.81 RHO=1025.0``
+     - 9.81, 1025
+     - Gravity (m/s²) and water density (kg/m³).
+   * - ``inrhog``
+     - ``INRHOG=1``
+     - 0
+     - 1: spectra written as energy (J/m²/Hz/°); 0: as variance (m²/Hz/°).
+       :func:`read_spectra` converts both to variance. Hs and the other
+       integrated quantities do not change.
+   * - ``convention``
+     - ``NAUTICAL``
+     - ``CARTESIAN``
+     - Directions of input and output: nautical (coming from, clockwise from
+       North) or Cartesian (going to, counter-clockwise from the x axis).
+       The states table and the figures assume ``NAUTICAL``.
+
+**spectral_grid** (``CGRID … CIRCLE``)
+
+.. list-table::
+   :header-rows: 1
+   :widths: 20 20 20 40
+
+   * - Key
+     - Written
+     - Without it (SWAN)
+     - Notes
+   * - ``ndir``
+     - ``CIRCLE 36``
+     - required
+     - Directions on the full circle: 36 gives 10°.
+   * - ``fmin``, ``fmax``
+     - ``0.05 1.0``
+     - required
+     - Frequency range (Hz). ``fmin`` well below the peak frequency of the
+       longest swell (0.05 Hz: periods up to 20 s).
+   * - ``msc``
+     - ``24``
+     - required
+     - Frequency intervals (``msc + 1`` frequencies, logarithmic).
+
+**grids** (``CGRID``, ``INPGRID``, ``READINP``, ``READGRID``, ``BOUN``)
+
+.. list-table::
+   :header-rows: 1
+   :widths: 20 30 50
+
+   * - Key
+     - Written
+     - Notes
+   * - ``regular``
+     - ``CGRID REGULAR``, ``INPGRID BOTTOM REGULAR``
+     - Origin, rotation, spacing and nodes; the bathymetry on the same nodes.
+   * - ``grd`` (+ ``dep``)
+     - ``CGRID CURVILINEAR``, ``READGRID COORDINATES``, ``INPGRID BOTTOM
+       CURVILINEAR``
+     - A curvilinear grid of Delft3D/RGFGRID, written as Delft3D-WAVE does;
+       inactive nodes as exception values. ``COORDINATES SPHERICAL`` when the
+       ``.grd`` is in longitude and latitude.
+   * - ``bathymetry``
+     - ``READINP BOTTOM 1.0 'bottom_<grid>.txt'``
+     - xyz points interpolated onto the nodes (positive downwards), when the
+       grid has no ``dep``. Nodes outside the points take the depth of the
+       nearest one, with a warning (step 6).
+   * - ``boundaries``
+     - ``BOUN SIDE … CCW`` / ``BOUN SEGMENT IJ`` / ``BOUN SEGMENT XY`` +
+       ``CONSTANT PAR`` (or ``VARIABLE PAR`` with ``variable``)
+     - Only for grids not nested; SWAN's own default is no incoming waves.
+       ``side`` should not be used on curvilinear grids (SWAN warns): use
+       ``segment_ij``. A side left without waves casts a shadow (Annex D).
+   * - ``nested_in``
+     - ``BOUN NEST 'nest_<grid>.sp2' CLOSED`` (and, in the parent,
+       ``POINTS 'NESTk'`` + ``SPEC 'NESTk' SPEC2D ABS``)
+     - The parent writes the 2-D spectra along the whole perimeter of the
+       child, as Delft3D-WAVE.
+
+**boundary_spectrum and states** (``BOUN SHAPE``, ``BOUN … PAR``, ``WIND``)
+
+.. list-table::
+   :header-rows: 1
+   :widths: 20 20 20 40
+
+   * - Key
+     - Written
+     - Without it (SWAN)
+     - Notes
+   * - ``boundary_spectrum.shape``, ``gamma``
+     - ``BOUN SHAPE JONSWAP 3.30``
+     - JONSWAP, γ = 3.3
+     - Also ``PM``, ``GAUSS`` (width 0.01 Hz) and ``BIN``. ``TMA`` needs a
+       depth the workflow does not write: not supported.
+   * - ``period``
+     - ``PEAK``
+     - ``PEAK``
+     - ``Tp`` of the states is the peak period; ``MEAN`` for a mean period.
+   * - ``spreading``, ``spreading_value``
+     - ``DSPR POWER`` + 4.00 in ``PAR``
+     - ``POWER``
+     - Directional spreading as the power m of cos^m (4: a spreading of 25°; 2: 31.5°; 10: 17°), or
+       ``DEGREES`` and the spreading in degrees. A ``spreading`` column of
+       the states table overrides the value for each state.
+   * - states ``Hs``, ``Tp``, ``Dir``
+     - ``PAR <Hs> <Tp> <Dir> <spreading>``
+     - —
+     - Nautical direction (coming from).
+   * - states ``Vv``, ``DirV``
+     - ``WIND <Vv> <DirV>``
+     - no wind
+     - Without a ``Vv`` column there is no wind. Speeds below
+       ``states.min_wind`` (0.01 m/s) are raised to it: SWAN 41.51 stops
+       with quadruplets and no wind.
+   * - states ``level``
+     - ``SET LEVEL=``
+     - ``set.level``
+     - Water level of each state (tide, surge).
+
+**physics** (verbatim, in order)
+
+.. list-table::
+   :header-rows: 1
+   :widths: 20 22 23 35
+
+   * - Key
+     - Written
+     - Without it (SWAN 41.51)
+     - Notes (runs of the idealised beach)
+   * - ``gen3``
+     - ``GEN3 KOMEN DRAG WU``
+     - Third generation, **Westhuysen** (wind input of Yan, whitecapping of
+       Alves and Banner), quadruplets on
+     - Removed, the wind input is Westhuysen's and the whitecapping that of
+       ``wcap``: Hs changed by up to 7 cm. Removing ``gen3`` and ``wcap``
+       (SWAN's default physics) gave Hs within 1.5 cm of the module's.
+   * - ``wcap``
+     - ``WCAP KOMEN delta=0``
+     - Komen with ``delta=1`` after ``GEN3 KOMEN``; Westhuysen without
+       ``GEN3``
+     - The set-up of the module (Komen, ``delta=0``) is the one validated
+       against Delft3D-WAVE. Removed (so ``delta=1``): Hs up to 10 cm lower
+       offshore.
+   * - ``breaking``
+     - ``BREAK CON 1.00 0.73``
+     - **On**, α = 1.0, γ = 0.73
+     - Removing it **does not switch breaking off** (same results as the
+       base, bit for bit): to switch it off, ``OFF BREAKING`` (Hs at 2 m
+       depth went from 1.2 to 4.5 m in the storm).
+   * - ``friction``
+     - ``FRIC JON 0.067``
+     - Off
+     - Removed: no bottom friction (Hs up to 15 cm higher). ``FRIC JON``
+       without a value takes 0.038 in SWAN 41.51 (0.067 in older versions,
+       and in Delft3D-WAVE).
+   * - ``limiter``
+     - ``LIM 10 1``
+     - Ursell 10, Qb 1
+     - The same values as SWAN's default: removing it changes nothing.
+   * - ``setup``
+     - ``SETUP``
+     - Off
+     - Wave set-up added to the depth; removed, Hs a few cm lower in the
+       surf zone. In the maps, land nodes may look wet with Hs ≈ 0 (Annex D).
+   * - any other
+     - verbatim
+     - —
+     - ``TRIAD``, ``DIFFRAC``, ``OFF QUAD``, ``OFF WCAP``, ``VEGETATION``…
+       Triads are off by default in SWAN.
+
+**numerics** (verbatim, in order)
+
+.. list-table::
+   :header-rows: 1
+   :widths: 20 22 23 35
+
+   * - Key
+     - Written
+     - Without it (SWAN 41.51)
+     - Notes (runs of the idealised beach)
+   * - ``dir``
+     - ``NUM DIR cdd=0.50 SIGIM css=0.50``
+     - cdd = 0.5, css = 0.5
+     - SWAN's own values: removing it changes nothing.
+   * - ``accur``
+     - ``NUM ACCUR 0.02 0.02 0.02 97.0 50``
+     - ``STOPC``: curvature criterion, 0.005 m, 1 %, 99.5 % of wet nodes,
+       up to 50 iterations
+     - ``ACCUR`` is the older and looser criterion used by Delft3D-WAVE
+       (3–5 iterations in the idealised beach). Removed, SWAN's criterion
+       took 7–10 iterations and changed Hs by up to 9 cm. ``NUM STOPC …``
+       sets it explicitly.
+
+**outputs** (``POINTS``, ``TABLE``, ``SPEC``, ``GROUP``)
+
+.. list-table::
+   :header-rows: 1
+   :widths: 20 30 50
+
+   * - Key
+     - Written
+     - Notes
+   * - ``points``
+     - ``POINTS 'PTS' FILE 'points.pts'``
+     - The same points in every grid (outside a grid, SWAN writes exception
+       values).
+   * - ``point_quantities``
+     - ``TABLE 'PTS' HEAD 'points_<grid>.tab' …``
+     - Any quantity of SWAN's ``TABLE`` (``HSIGN``, ``TPS``, ``TM01``,
+       ``DIR``, ``DSPR``, ``WLEN``, ``SETUP``, ``FORCE``…), see Annex B.
+   * - ``point_spectra``
+     - ``SPEC 'PTS' SPEC2D ABS 'spec_<grid>.sp2'``
+     - 2-D spectra at the points (:func:`read_spectra`).
+   * - ``maps``
+     - ``TABLE 'COMPGRID' NOHEAD 'map_<grid>.tab' …`` (``GROUP 'MAP'
+       SUBGRID`` with ``subgrid``)
+     - Quantities on every node of a grid; coordinates in the table keep only
+       about 4 significant digits, so figures use those of the grid.
+
+**Always written**: ``PROJECT`` (``project``, at most 16 characters, and the
+run number), ``MODE STATIONARY TWODIMENSIONAL``, ``COMPUTE`` and ``STOP``.
+``COMPUTE`` goes without ``STATIONARY``: a gfortran build takes
+``STATIONARY`` for an unknown command and reports an error.
