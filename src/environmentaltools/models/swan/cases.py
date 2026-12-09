@@ -7,6 +7,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from .config import check_config
 from .inputs import build_input, write_grid_files, write_input, write_nest_points, write_points
 
 COMMON = "_common"
@@ -112,6 +113,12 @@ def prepare(cfg, states=None, overwrite=False, overview=True, verbose=True):
     for g in grids.values():                            # printed also without verbose, as a warning
         if g.bathymetry_warning():
             print(g.bathymetry_warning())
+    problems = {}                                       # settings that do not do what they seem (check_config)
+    for var in (cfg.variant_names if cfg["variants"] else [None]):
+        for msg in check_config(cfg.variant(var)):
+            problems.setdefault(msg, []).append(var)
+    for msg, variants in problems.items():
+        print(f"Warning: {msg}" + (f" (variants: {', '.join(variants)})" if variants != [None] else ""))
 
     with tempfile.TemporaryDirectory() as tmp:          # common files built aside, copied only if they changed
         tmp = Path(tmp)

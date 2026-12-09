@@ -101,6 +101,7 @@ the minimal example and the common problems): :doc:`models/swan`.
    planar_beach
    write_overview
    read_variants_table
+   check_config
    load_states
    inspect_grids
    boundary_distances

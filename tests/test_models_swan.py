@@ -231,6 +231,20 @@ def test_variants_table(project, tmp_path):
         swan.load_config(project.file, {"variants": {"S1": {}}, "variants_file": "variants.xlsx"})
 
 
+def test_check_config_breaking_removed(project, capsys):
+    """Removing BREAK leaves SWAN's default breaking (checked with SWAN 41.51): prepare warns, naming the variants;
+    OFF BREAKING switches it off and gives no warning."""
+    assert swan.check_config(project) == []
+    cfg = swan.load_config(project.file, {"variants": {"S1": {}, "nb": {"physics": {"breaking": None}},
+                                                       "ob": {"physics": {"breaking": "OFF BREAKING"}}}})
+    assert swan.check_config(cfg.variant("ob")) == []
+    assert "OFF BREAKING" in swan.check_config(cfg.variant("nb"))[0]
+    swan.prepare(cfg, verbose=False)
+    out = capsys.readouterr().out
+    assert "Warning: physics.breaking is removed" in out and out.count("physics.breaking") == 1
+    assert "(variants: nb)" in out
+
+
 def test_postprocess_and_command_line(project, tmp_path):
     from environmentaltools.models.swan.__main__ import main
 

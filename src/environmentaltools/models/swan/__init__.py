@@ -31,7 +31,8 @@ The results can also be read directly (``read_points``, ``summary``, ``read_map`
 See ``swan_template.yaml`` in this folder for every option.
 """
 
-from .config import DEFAULTS, TEMPLATE, SwanConfig, deep_merge, load_config, new_project, read_variants_table
+from .config import (DEFAULTS, TEMPLATE, SwanConfig, check_config, deep_merge, load_config, new_project,
+                     read_variants_table)
 from .inputs import build_input, planar_beach, write_grid_files, write_nest_points
 from .cases import boundary_distances, case_names, load_states, prepare, write_overview
 from .run import run, swan_executable
@@ -42,7 +43,8 @@ from .plot import inspect_grids, plot_case_maps, plot_grids, plot_map, plot_wave
 from .postprocess import map_cases, postprocess
 
 __all__ = [
-    "DEFAULTS", "SwanConfig", "deep_merge", "load_config", "new_project", "read_variants_table", "TEMPLATE",
+    "DEFAULTS", "SwanConfig", "check_config", "deep_merge", "load_config", "new_project", "read_variants_table",
+    "TEMPLATE",
     "build_input", "planar_beach", "write_grid_files", "write_nest_points",
     "boundary_distances", "case_names", "load_states", "prepare", "write_overview", "postprocess", "map_cases",
     "run", "swan_executable",

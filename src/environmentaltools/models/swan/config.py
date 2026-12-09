@@ -292,6 +292,28 @@ class SwanConfig:
         return True
 
 
+def check_config(cfg):
+    """Settings of a SWAN configuration (the base or a variant) that do not do what they seem.
+
+    SWAN applies some processes by default: a command removed from ``physics`` (``off`` in the variants table,
+    ``null`` in the project file) leaves SWAN's default, not the process switched off. Checked with SWAN 41.51
+    (annex G of the SWAN guide): without ``BREAK``, SWAN breaks the waves with α = 1.0 and γ = 0.73 (the same as
+    the module's ``BREAK CON 1.00 0.73``); only ``OFF BREAKING`` switches it off.
+
+    Args:
+        cfg (SwanConfig): Configuration (e.g. ``cfg.variant(name)``).
+
+    Returns:
+        list[str]: One message per problem (empty when there is none).
+    """
+    commands = [" ".join(str(c).upper().split()) for c in (cfg["physics"] or {}).values() if c]
+    problems = []
+    if not any(c.startswith(("BRE", "OFF BRE")) for c in commands):
+        problems.append("physics.breaking is removed, but SWAN still breaks the waves with its default (BREAK CON "
+                        "1.0 0.73); to switch breaking off, add a command OFF BREAKING")
+    return problems
+
+
 #: Project template: the four blocks of the workflow, with every option commented (an idealised beach as it comes).
 TEMPLATE = Path(__file__).with_name("swan_template.yaml")
 

@@ -1207,7 +1207,8 @@ default**, which is not always "switched off": see ``physics.breaking``.
      - **On**, α = 1.0, γ = 0.73
      - Removing it **does not switch breaking off** (same results as the
        base, bit for bit): to switch it off, ``OFF BREAKING`` (Hs at 2 m
-       depth went from 1.2 to 4.5 m in the storm).
+       depth went from 1.2 to 4.5 m in the storm). ``prepare`` warns when it
+       is removed (:func:`check_config`).
    * - ``friction``
      - ``FRIC JON 0.067``
      - Off
