@@ -47,12 +47,16 @@ def set_nested(d, keys, value):
 
 
 def read_table(file_name, sheet_name=None, default_sheet=None):
-    """Read an Excel (``sheet_name``, else ``default_sheet`` if it exists, else the first sheet) or csv table."""
+    """Read an Excel (``sheet_name``, else ``default_sheet`` if it exists, else the first sheet) or csv table.
+
+    Each Excel cell keeps its own type (``dtype=object``): a column with ``TRUE``/``FALSE`` and empty
+    cells would otherwise become 1.0/0.0.
+    """
     f = Path(file_name)
     if f.suffix.lower() in (".xlsx", ".xls"):
         sheets = pd.ExcelFile(f).sheet_names
         sheet = sheet_name or (default_sheet if default_sheet in sheets else sheets[0])
-        df = pd.read_excel(f, sheet_name=sheet)
+        df = pd.read_excel(f, sheet_name=sheet, dtype=object)
     else:
         df = pd.read_csv(f)
     df.columns = [str(c).strip() for c in df.columns]
@@ -79,8 +83,9 @@ def read_changes_table(file_name, key="case", sheet_name=None, default_sheet=Non
         raise ValueError(f"{f.name}: the table needs a '{key}' column")
     out = {}
     for _, row in df.iterrows():
-        name = parse_cell(row[key])
-        if name is None:
+        name = row[key]
+        name = name.strip() if isinstance(name, str) else parse_cell(name)   # text as written: 'off', '001'
+        if name is None or name == "":
             continue
         name = str(name)
         if name in out:

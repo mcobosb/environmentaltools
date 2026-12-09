@@ -1113,6 +1113,21 @@ def test_cases_table_named_columns(tmp_path):
     assert cases["named"]["along_channel"]["kh"] == {"points": [[0.0, 70.0], [50.0, 250.0]], "coordinate": "km"}
 
 
+def test_cases_table_booleans(tmp_path):
+    """TRUE/FALSE of Excel stay booleans in a column with empty cells (pandas made them 1.0/0.0), and the
+    names of the cases are text as written (YAML read 'off' as False and '001' as 1)."""
+    pd.DataFrame({
+        "case": ["base_case", "off", "on", "001"],
+        "config.hydrodynamics.manning_eta": [None, False, True, None],
+        "parameters.nmann": [None, 0.02, 0.025, 0.03],
+    }).to_excel(tmp_path / "cases.xlsx", sheet_name="cases", index=False)
+    cases = barrier.read_cases_table(tmp_path / "cases.xlsx")
+    assert list(cases) == ["base_case", "off", "on", "001"]
+    assert cases["off"]["config"]["hydrodynamics"]["manning_eta"] is False
+    assert cases["on"]["config"]["hydrodynamics"]["manning_eta"] is True
+    assert cases["001"] == {"along_channel": {"nmann": {"value": 0.03}}}
+
+
 def test_observations_against_the_cases(base_case, tmp_path):
     """Mode observations: a case equal to the observations has no error, the level without datum is compared
     without its mean, the station takes the section of its x, y, and nothing is done again when nothing changed."""
