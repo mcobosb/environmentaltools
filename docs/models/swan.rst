@@ -634,8 +634,12 @@ In block 3 of ``swan.yaml``:
 - ``archive_dir``: where the maps with ``store: archive`` stay.
 
 :Check: ``[1/3] calm: OK (outer 0.02 min, inner 0.05 min)`` on the screen for
-   every case; the column ``result`` of ``cases_overview.xlsx`` (written again
-   by ``run``) says which cases are ``done`` and which are still ``pending``. A
+   every case, followed by what to look at when there is something: the grids
+   that did not converge and the errors and warnings of SWAN
+   (``– inner: not converged (96.2 % < 97 %), 1 SWAN warning``), summed up at
+   the end of the run (`Annex D. Common problems`_). The column ``result`` of
+   ``cases_overview.xlsx`` (written again by ``run``) says which cases are
+   ``done`` and which are still ``pending``. A
    failed case: open ``PRINT_<grid>`` and ``Errfile_<grid>`` in
    ``results/<case>`` first, then `Annex D. Common problems`_. The outputs are
    described in `Annex B. The outputs`_.
@@ -897,6 +901,17 @@ are not where ``states: columns`` says (the module raises the speeds it reads to
 **Error 0xC0000139 on Windows**: SWAN found the DLLs of the Delft3D GUI. The
 module only adds the DLL folders of the computational kernel; check that
 ``SWAN_EXE`` or ``executable`` point to the kernel executable.
+
+**"Warning: SWAN messages in … cases" at the end of** ``run``: SWAN wrote
+warnings or errors in ``PRINT``. With ``MAXERR=2`` (Annex G) it computes in
+spite of errors of level 2, so the case is ``OK`` but its results may be wrong:
+read each message in ``PRINT_<grid>`` (the column ``messages`` of
+``convergence.xlsx`` lists them). The usual one, ``Differences in wave height
+at the boundary`` on a nested grid, lists the boundary nodes where the wave
+height computed differs from the one received from the parent by 10 % or more:
+harmless in a few nodes with small waves next to the coast (as in the
+idealised beach), a sign of a wrong nesting when they are many or in deep
+water (the parent grid too short, or its side not forced there).
 
 **Calm states do not converge** (``converged`` false in ``convergence.xlsx``):
 the 50 iterations of ``NUM ACCUR`` are used up before 97 % of the nodes meet

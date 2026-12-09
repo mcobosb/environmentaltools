@@ -83,6 +83,32 @@ def test_read_table_and_print(tmp_path):
                                     " accuracy OK in  97.50 % of wet grid points ( 97.00 % required)\n")
     p = swan.read_print(tmp_path / "PRINT")
     assert p["converged"] and p["iterations"] == 7 and p["version"] == "41.51.3"
+    assert (p["errors"], p["warnings"], p["messages"]) == (0, 0, [])
+
+
+def test_print_messages_and_case_diagnostics(tmp_path):
+    """Every kind of SWAN message is counted (MSGERR writes 'Warning', 'Error', 'Severe error', 'Terminating
+    error'; a few are written as '** WARNING :'), and a case that did not converge is reported."""
+    from environmentaltools.models.swan.run import case_diagnostics
+
+    (tmp_path / "PRINT_outer").write_text(
+        " iteration    3; sweep 4\n accuracy OK in  99.10 % of wet grid points ( 97.00 % required)\n"
+        "  ** WARNING : Differences in wave height at the boundary\n"
+        " ** Warning          : Wind velocity is zero\n ** Warning          : Wind velocity is zero\n"
+        " ** Error            : It is not recommended to use quadruplets\n"
+        " ** Severe error     : grid too small\n ** Terminating error: no input\n")
+    p = swan.read_print(tmp_path / "PRINT_outer")
+    assert (p["warnings"], p["errors"]) == (3, 3)
+    assert p["messages"][:2] == ["Warning: Differences in wave height at the boundary",
+                                 "Warning: Wind velocity is zero"]                # each one once
+    (tmp_path / "PRINT_inner").write_text(
+        " iteration   50; sweep 4\n accuracy OK in  96.20 % of wet grid points ( 97.00 % required)\n")
+    note, info = case_diagnostics(tmp_path, ["outer", "inner"])
+    assert note == "outer: 3 SWAN errors, 3 SWAN warnings; inner: not converged (96.2 % < 97 %)"
+    assert not info["inner"]["converged"]
+    (tmp_path / "PRINT_inner").write_text(" accuracy OK in  99.00 % of wet grid points ( 97.00 % required)\n")
+    (tmp_path / "PRINT_outer").write_text(" accuracy OK in  98.00 % of wet grid points ( 97.00 % required)\n")
+    assert case_diagnostics(tmp_path, ["outer", "inner"])[0] == ""              # nothing to look at
 
 
 def test_delft_grid_roundtrip(tmp_path):

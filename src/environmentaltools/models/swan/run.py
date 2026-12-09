@@ -15,6 +15,57 @@ from .cases import COMMON, case_folders
 EXECUTABLES = ["swan_omp.exe", "swan.exe", "swan_omp", "swan"]
 
 
+def case_diagnostics(folder, grids):
+    """What to look at in a finished case: the grids that did not converge and SWAN's errors and warnings.
+
+    Args:
+        folder (Path): Folder with the ``PRINT_<grid>`` files of the case.
+        grids (list[str]): Grids of the case, in computation order.
+
+    Returns:
+        tuple[str, dict]: A note for the screen (``""`` when there is nothing to look at), e.g. ``"inner: not
+        converged (96.2 % < 97 %), 1 SWAN warning"``, and ``{grid: read_print(...)}``.
+    """
+    from .read import read_print
+
+    notes, info = [], {}
+    for g in grids:
+        p = Path(folder) / f"PRINT_{g}"
+        if not p.exists():
+            continue
+        d = info[g] = read_print(p)
+        parts = []
+        if not d["converged"]:
+            known = d["accuracy"] == d["accuracy"]                     # not NaN
+            parts.append(f"not converged ({d['accuracy']:.1f} % < {d['required']:g} %)" if known
+                         else "no accuracy line in PRINT")
+        for n, kind in ((d["errors"], "error"), (d["warnings"], "warning")):
+            if n:
+                parts.append(f"{n} SWAN {kind}{'s' if n > 1 else ''}")
+        if parts:
+            notes.append(f"{g}: " + ", ".join(parts))
+    return "; ".join(notes), info
+
+
+def _report_diagnostics(diagnostics):
+    """Summary at the end of :func:`run`: cases not converged and the SWAN messages, most frequent first."""
+    from collections import Counter
+
+    if not diagnostics:
+        return
+    n = len(diagnostics)
+    not_converged = [c for c, info in diagnostics.items() if any(not d["converged"] for d in info.values())]
+    if not_converged:
+        print(f"Warning: {len(not_converged)} of {n} cases did not converge (e.g. {not_converged[0]}): see "
+              "convergence.xlsx of postprocess (calm states often reach the iteration limit with good results)")
+    msgs = Counter((m, g) for info in diagnostics.values() for g, d in info.items() for m in d["messages"])
+    with_msgs = sum(any(d["messages"] for d in info.values()) for info in diagnostics.values())
+    if msgs:
+        print(f"Warning: SWAN messages in {with_msgs} of {n} cases (read PRINT_<grid> in results/<case>):")
+        for (m, g), k in msgs.most_common(8):
+            print(f"   {k} × {m} ({g})")
+
+
 def swan_executable(cfg):
     """SWAN executable: the environment variable ``SWAN_EXE``, else the configured path (or list of paths,
     e.g. one per computer: the first that exists), else, with ``executable: auto``, the first
@@ -81,7 +132,7 @@ def run(cfg, filter=None, cases=None, threads=None, force=False, variants=None, 
     if verbose:
         print(f"SWAN: {exe}\nCases: {len(todo)} | pending: {len(pending)} | run folder: {run_root}")
 
-    log = []
+    log, diagnostics = [], {}
     for k, case in enumerate(pending, 1):
         meta = json.loads((root / case / "case.json").read_text())
         wd = run_root / case
@@ -141,6 +192,10 @@ def run(cfg, filter=None, cases=None, threads=None, force=False, variants=None, 
             except Exception as exc:                            # a figure never stops the batch
                 row["figure_error"] = str(exc)[:200]
         row["ok"] = ok
+        note = ""
+        if ok:
+            note, diagnostics[case] = case_diagnostics(res, [s["grid"] for s in meta["stages"]])
+            row["notes"] = note
         if ok:
             (res / "done.json").write_text(json.dumps(row, indent=1))
             if not cfg["keep_run_dir"]:
@@ -148,10 +203,13 @@ def run(cfg, filter=None, cases=None, threads=None, force=False, variants=None, 
         log.append(row)
         if verbose:
             times = ", ".join(f"{s['grid']} {row.get('min_' + s['grid'], '-')} min" for s in meta["stages"])
-            print(f"[{k}/{len(pending)}] {case}: {'OK' if ok else 'FAILED – ' + row['error']} ({times})")
+            print(f"[{k}/{len(pending)}] {case}: {'OK' if ok else 'FAILED – ' + row['error']} ({times})"
+                  + (f" – {note}" if note else ""))
         if not ok and k == 1:
             print(f"The first case failed: check screen_*.log and PRINT_* in {wd}")
             break
+    if verbose:
+        _report_diagnostics(diagnostics)
     df = pd.DataFrame(log)
     if len(df):
         f = res_root / "run_log.csv"

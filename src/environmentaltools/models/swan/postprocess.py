@@ -99,7 +99,10 @@ def postprocess(cfg, force=False, verbose=True):
             "accuracy": "Percentage of wet nodes that met the accuracy criterion (NUM ACCUR) in the last iteration",
             "iterations": "Iterations done",
             "minutes": "Run time of the grid",
-            "errors": "Errors reported in PRINT",
+            "errors": "Errors reported in PRINT (error, severe, terminating): with MAXERR=2 SWAN computes in spite "
+                      "of errors of level 2",
+            "warnings": "Warnings reported in PRINT",
+            "messages": "The distinct errors and warnings of PRINT (read PRINT_<grid> in results/<case>)",
         })
         rows.append({"output": f.name, "status": f"written ({len(conv)} rows)"})
     else:

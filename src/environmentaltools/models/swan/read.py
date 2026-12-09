@@ -57,23 +57,30 @@ def read_table(file_name, quantities=None):
 def read_print(file_name):
     """Diagnostics of a SWAN ``PRINT`` file.
 
+    SWAN writes its messages as ``** Warning :``, ``** Error :``, ``** Severe error :`` and ``** Terminating
+    error :`` (``MSGERR``), and a few as ``** WARNING :``; all of them are counted. With ``MAXERR=2`` (the
+    workflow's ``set``) SWAN computes in spite of errors of level 2, so a case with results can have errors.
+
     Returns:
         dict: ``version``, ``iterations``, ``accuracy`` (last % of wet points
-        meeting the criterion), ``required`` (%), ``converged``, ``errors``,
-        ``warnings`` and ``messages`` (first lines of errors/warnings).
+        meeting the criterion), ``required`` (%), ``converged``, ``errors``
+        (errors, severe and terminating errors), ``warnings`` and ``messages``
+        (the distinct ones, e.g. ``"Warning: Differences in wave height at the boundary"``).
     """
     txt = Path(file_name).read_text(errors="ignore")
     acc = re.findall(r"accuracy OK in\s+([\d.]+)\s*% of wet grid points \(\s*([\d.]+)\s*% required", txt)
     it = re.findall(r"iteration\s+(\d+);", txt)
     ver = re.search(r"VERSION NUMBER\s+([\w.]+)|SWAN version[:\s]+([\w.]+)", txt)
-    msgs = [l.strip() for l in txt.splitlines() if re.search(r"\*\* (Error|Warning|Severe)", l)]
+    msgs = [(m.group(1).lower(), m.group(2).strip()) for m in
+            re.finditer(r"^\s*\*\*\s*(warning|error|severe error|terminating error)\s*:\s*(.*)$", txt, re.I | re.M)]
     last = float(acc[-1][0]) if acc else np.nan
     req = float(acc[-1][1]) if acc else np.nan
     return {"version": (ver.group(1) or ver.group(2)) if ver else None,
             "iterations": int(it[-1]) if it else 0, "accuracy": last, "required": req,
             "converged": bool(acc) and last >= req,
-            "errors": sum("Error" in m or "Severe" in m for m in msgs),
-            "warnings": sum("Warning" in m for m in msgs), "messages": msgs[:10]}
+            "errors": sum(level != "warning" for level, _ in msgs),
+            "warnings": sum(level == "warning" for level, _ in msgs),
+            "messages": list(dict.fromkeys(f"{level.capitalize()}: {text}" for level, text in msgs))}
 
 
 def read_spectra(file_name, rho=1025.0, grav=9.81):
@@ -227,7 +234,7 @@ def summary(cfg, cases=None):
             g = s["grid"]
             p = cfg.results_dir / c / f"PRINT_{g}"
             d = read_print(p) if p.exists() else {}
-            d.pop("messages", None)
+            d["messages"] = " | ".join(d.get("messages", []))
             rows.append({"case": c, "state": meta["state"], "variant": meta["variant"], "grid": g,
                          "minutes": done.get(f"min_{g}"), **d})
     return pd.DataFrame(rows)
