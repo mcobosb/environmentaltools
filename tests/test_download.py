@@ -140,3 +140,42 @@ def test_old_entry_points_warn(tmp_path, fake_marine, fake_cds):
         dl = ProjectionDownloader(ProjectionDataConfig({"output_directory": tmp_path, "years": ["1990"]}))
     path = dl.download("hist_1990.zip")
     assert zipfile.is_zipfile(path)                    # the old class leaves the zip as it is
+
+
+def test_emodnet_bathymetry_tiles(tmp_path, monkeypatch):
+    """The box is asked in tiles (one 502 retried) and joined on one regular grid."""
+    import rasterio
+    from rasterio.io import MemoryFile
+    from rasterio.transform import from_origin
+    import requests
+    from environmentaltools.download import emodnet
+
+    calls = []
+
+    def fake_get(url, params, timeout):
+        p = dict((k, v) for k, v in params if k != "subset")
+        sub = [v for k, v in params if k == "subset"]
+        lat = [float(v) for v in sub[0][4:-1].split(",")]
+        lon = [float(v) for v in sub[1][5:-1].split(",")]
+        calls.append((lon, lat))
+        if len(calls) == 1:
+            return types.SimpleNamespace(status_code=502, headers={"content-type": "text/html"}, text="bad gateway")
+        step = 0.25
+        nx, ny = round((lon[1] - lon[0]) / step), round((lat[1] - lat[0]) / step)
+        z = np.full((ny, nx), -10.0, dtype="float32") - lon[0]
+        with MemoryFile() as mem:
+            with mem.open(driver="GTiff", width=nx, height=ny, count=1, dtype="float32", crs="EPSG:4326",
+                          transform=from_origin(lon[0], lat[1], step, step)) as dst:
+                dst.write(z, 1)
+            content = mem.read()
+        return types.SimpleNamespace(status_code=200, headers={"content-type": "image/tiff"}, content=content)
+
+    monkeypatch.setattr(requests, "get", fake_get)
+    f = emodnet.bathymetry(tmp_path / "b.nc", lon=(0, 2), lat=(40, 41), tile_deg=1, wait=0)
+    ds = xr.open_dataset(f)
+    assert dict(ds.sizes) == {"latitude": 4, "longitude": 8}
+    assert np.allclose(np.diff(ds["longitude"]), 0.25)
+    assert ds["elevation"].sel(longitude=1.125).values.tolist() == [-11.0] * 4     # second tile (lon 1–2)
+    assert len(calls) == 3                                                           # 2 tiles + 1 retry
+    emodnet.bathymetry(tmp_path / "b.nc", lon=(0, 2), lat=(40, 41))
+    assert len(calls) == 3                                                           # already there

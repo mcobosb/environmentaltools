@@ -10,6 +10,7 @@ Submodules:
     google-image: Download Google Maps imagery
     open-street-images: Download OpenStreetMap imagery
     copernicus: Copernicus Marine (gridded and in situ) and Climate Data Store, all in the same way
+    emodnet: EMODnet Bathymetry digital terrain model in a box
     marine-copernicus: Download ERA5 from the Climate Data Store
 """
 
@@ -179,6 +180,7 @@ from .open_street_images import (
 
 # Copernicus Marine and Climate Data Store
 from . import copernicus
+from . import emodnet
 
 # Old Copernicus entry points (ProjectionDataConfig/ProjectionDownloader and descargar_copernicus are deprecated)
 from .copernicus_cds_projections_and_hist_data import (
@@ -226,6 +228,7 @@ __all__ = [
     "calculate_extent",
     # Copernicus Marine and Climate Data Store
     "copernicus",
+    "emodnet",
     # Marine Copernicus
     "ERA5DataDownloadConfig",
     "ERA5DataDownloader",

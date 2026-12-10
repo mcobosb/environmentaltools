@@ -110,6 +110,25 @@ download fails and return the paths. Credentials: ``copernicusmarine login`` (on
 ``descargar_copernicus`` and the download of ``ProjectionDataConfig``/``ProjectionDownloader`` are deprecated
 (they warn and call these functions).
 
+EMODnet Bathymetry
+------------------
+
+The digital terrain model of Europe's seas (~115 m) in a box, through the EMODnet web coverage service, in tiles
+(the service refuses large requests and fails now and then, so each tile is retried), written as a NetCDF with
+``elevation`` (m, positive up).
+
+.. code-block:: python
+
+   from environmentaltools.download import emodnet
+   emodnet.bathymetry("data/bathymetry.nc", lon=(-4.0, -1.5), lat=(36.3, 37.0))
+
+.. currentmodule:: environmentaltools.download.emodnet
+
+.. autosummary::
+   :toctree: _autosummary
+
+   bathymetry
+
 .. currentmodule:: environmentaltools.download
 
 Marine Copernicus (ERA5)
