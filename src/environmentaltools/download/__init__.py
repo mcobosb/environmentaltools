@@ -9,7 +9,8 @@ Submodules:
     google-earth-engine: Download satellite imagery from Google Earth Engine
     google-image: Download Google Maps imagery
     open-street-images: Download OpenStreetMap imagery
-    marine-copernicus: Download marine data from Copernicus Marine Service
+    copernicus: Copernicus Marine (gridded and in situ) and Climate Data Store, all in the same way
+    marine-copernicus: Download ERA5 from the Climate Data Store
 """
 
 from typing import Dict, Union, List, Optional
@@ -176,7 +177,10 @@ from .open_street_images import (
     calculate_extent,
 )
 
-# Marine Copernicus functions
+# Copernicus Marine and Climate Data Store
+from . import copernicus
+
+# Old Copernicus entry points (ProjectionDataConfig/ProjectionDownloader and descargar_copernicus are deprecated)
 from .copernicus_cds_projections_and_hist_data import (
     ProjectionDataConfig,
     ProjectionDownloader,
@@ -220,6 +224,8 @@ __all__ = [
     "download_openstreet_map",
     "create_osm_image",
     "calculate_extent",
+    # Copernicus Marine and Climate Data Store
+    "copernicus",
     # Marine Copernicus
     "ERA5DataDownloadConfig",
     "ERA5DataDownloader",

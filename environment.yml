@@ -9,6 +9,7 @@ dependencies:
   - affine
   - cartopy
   - cdsapi
+  - copernicusmarine
   - cmocean
   - configobj
   - earthengine-api

@@ -105,7 +105,9 @@ class ERA5DataDownloadConfig:
                 - area_bounds (list): [North, West, South, East]
                 - output_directory (str): Output path
                 - retry_attempts (int): Number of retry attempts (default: 3)
-        
+                - retry_delay (float): Seconds between attempts (default: 60)
+                - min_file_size_mb (float): Smaller files are downloaded again (default: 0.1)
+
         Raises:
             ValueError: If configuration is invalid.
         """
@@ -152,6 +154,8 @@ class ERA5DataDownloadConfig:
         
         # Download configuration
         self.retry_attempts: int = config.get('retry_attempts', 3)
+        self.retry_delay: float = config.get('retry_delay', 60)
+        self.min_file_size_mb: float = config.get('min_file_size_mb', 0.1)
         
     
     def _validate_config(self) -> None:

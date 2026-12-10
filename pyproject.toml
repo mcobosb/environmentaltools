@@ -38,8 +38,9 @@ dependencies = [
     "affine",
     "cartopy",
     "cdo",  # download/cordex_data module
-    "cdsapi",  # download/marine_copernicus module
+    "cdsapi",  # download/copernicus and download/marine_copernicus modules
     "cmocean",
+    "copernicusmarine",  # download/copernicus module (Copernicus Marine Toolbox)
     "configobj",  # download module
     "earthengine-api",  # download/google_earth_engine module
     "esgf-pyclient",  # download/cordex_data module (PyESGF)
@@ -87,8 +88,9 @@ dependencies = [
 # Subsets for minimal installations - these are module-specific dependencies
 download = [
     "cdo",  # cordex_data.py
-    "cdsapi",  # marine_copernicus.py
+    "cdsapi",  # copernicus.py, marine_copernicus.py
     "configobj",  # cordex_data.py
+    "copernicusmarine",  # copernicus.py
     "earthengine-api",  # google_earth_engine.py
     "esgf-pyclient",  # cordex_data.py (PyESGF for CORDEX)
     "intake-esgf",  # cordex_data.py (modern ESGF client)

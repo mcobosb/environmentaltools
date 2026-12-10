@@ -1,15 +1,19 @@
-import cdsapi
+"""Wave projections of the CDS (``sis-ocean-wave-timeseries``): download, and the grid and series of the files.
+
+The download (:class:`ProjectionDataConfig`, :class:`ProjectionDownloader`) is deprecated: use
+:func:`environmentaltools.download.copernicus.cds`, which takes any CDS dataset and request.
+"""
+import warnings
 import zipfile
 import xarray as xr
 import pandas as pd
 from pathlib import Path
 from loguru import logger
 from typing import Any, Optional
-import os
 import numpy as np
-import matplotlib.pyplot as plt
-import cartopy.crs as ccrs
-import cartopy.feature as cfeature
+
+from .._deprecation import REMOVAL
+from .copernicus import cds
 
 class ProjectionDataConfig:
     """Configuración estructurada para Proyecciones Climáticas.
@@ -36,8 +40,10 @@ class ProjectionDownloader:
         config (ProjectionDataConfig): Configuration object with dataset and request details.
     """
     def __init__(self, config: ProjectionDataConfig):
+        warnings.warn("ProjectionDownloader is deprecated and will be removed in version "
+                      f"{REMOVAL}; use environmentaltools.download.copernicus.cds instead.", DeprecationWarning,
+                      stacklevel=2)
         self.config = config
-        self.client = cdsapi.Client()
 
     def download(self, filename: str) -> Optional[Path]:
         """Ejecuta la descarga desde el servidor de Copernicus.
@@ -58,7 +64,7 @@ class ProjectionDownloader:
 
         try:
             logger.info(f"Conectando a CDS para descargar: {self.config.years}")
-            self.client.retrieve(self.config.dataset_name, request).download(str(target_path))
+            cds(self.config.dataset_name, request, target_path, overwrite=True, unzip=False)
             logger.success(f"Descarga completa: {target_path}")
             return target_path
         except Exception as e:
@@ -116,6 +122,10 @@ class ProjectionProcessor:
         Returns:
             None
         """
+        import cartopy.crs as ccrs
+        import cartopy.feature as cfeature
+        import matplotlib.pyplot as plt
+
         path_to_open = self._prepare_files(file_path)
         
         try:

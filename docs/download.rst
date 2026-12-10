@@ -76,6 +76,42 @@ Functions for downloading and visualizing OpenStreetMap imagery.
    create_osm_image
    calculate_extent
 
+Copernicus Marine and Climate Data Store
+----------------------------------------
+
+Four functions download any product of Copernicus Marine (gridded or in situ) and of the Climate Data Store in
+the same way: they skip what is already downloaded, never leave a half-written file, raise a clear error when a
+download fails and return the paths. Credentials: ``copernicusmarine login`` (once) and ``~/.cdsapirc``.
+
+.. code-block:: python
+
+   from environmentaltools.download import copernicus as cop
+
+   # wave reanalysis at the grid point nearest to a buoy (a pair in lon/lat gives a box)
+   cop.marine("cmems_mod_med_wav_my_4.2km_PT1H-i", "data/reanalysis.nc", variables=["VHM0", "VTPK"],
+              lon=-2.34, lat=36.57, start="1998-01-01", end="2023-12-31")
+   # full record of a buoy (In Situ TAC) and its good data as a table
+   files = cop.marine_files("cmems_obs-ins_med_phybgcwav_mynrt_na_irr", "data/buoy", part="history",
+                            filter="*TS_MO_6100198.nc")
+   buoy = cop.read_insitu(files[0], ["VHM0", "VTPK", "VMDR"])
+   # any CDS dataset, one request per year
+   cop.cds("sis-ocean-wave-timeseries", request, "data/historical_{year}.zip", split="year")
+
+.. currentmodule:: environmentaltools.download.copernicus
+
+.. autosummary::
+   :toctree: _autosummary
+
+   marine
+   marine_files
+   cds
+   read_insitu
+
+``descargar_copernicus`` and the download of ``ProjectionDataConfig``/``ProjectionDownloader`` are deprecated
+(they warn and call these functions).
+
+.. currentmodule:: environmentaltools.download
+
 Marine Copernicus (ERA5)
 ------------------------
 

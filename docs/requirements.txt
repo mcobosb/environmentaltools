@@ -14,7 +14,7 @@ shapely
 
 # Optional dependencies that may fail - these are mocked in conf.py
 # Download module dependencies (all mocked):
-# - cdsapi (ERA5 data)
+# - cdsapi (ERA5 data); cdsapi and copernicusmarine are imported inside download.copernicus, no mock needed
 # - pydap (CORDEX data)
 # - pyesgf (ESGF search)
 # - werkzeug (utilities)
