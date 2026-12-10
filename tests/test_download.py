@@ -123,6 +123,9 @@ def test_read_insitu_keeps_good_data(tmp_path):
     ds.to_netcdf(tmp_path / "moved.nc")
     assert cop.read_insitu(tmp_path / "moved.nc")["VHM0"].tolist() == [1.0]
     assert cop.read_insitu(tmp_path / "moved.nc", check_position=False)["VHM0"].tolist() == [1.0, 3.0]
+    ds["POSITION_QC"][:] = 9                           # buoy that reports no position: everything is kept
+    ds.to_netcdf(tmp_path / "nopos.nc")
+    assert cop.read_insitu(tmp_path / "nopos.nc")["VHM0"].tolist() == [1.0, 3.0]
 
 
 def test_old_entry_points_warn(tmp_path, fake_marine, fake_cds):

@@ -46,6 +46,9 @@ from loguru import logger
 
 #: Quality flags of the In Situ TAC taken as good data (1 good, 2 probably good).
 GOOD_QC = (1, 2)
+#: Flags of a position taken as bad (3 probably bad, 4 bad). Many moored buoys report no position (9, missing) or
+#: an unchecked one (0): those instants are kept.
+BAD_POSITION_QC = (3, 4)
 #: Variables of an In Situ TAC file that are not measurements.
 INSITU_SKIP = {"TIME", "DEPH", "PRES", "LATITUDE", "LONGITUDE", "POSITION", "PRECISE_LATITUDE", "PRECISE_LONGITUDE",
                "DC_REFERENCE", "POSITIONING_SYSTEM"}
@@ -243,18 +246,19 @@ def cds(dataset, request, output, split=None, overwrite=False, unzip=True):
 def read_insitu(file_name, variables=None, good_qc=GOOD_QC, check_position=True):
     """Read a file of the Copernicus Marine In Situ TAC (one platform) as a time series of good data.
 
-    A value is kept when its quality flag (``<variable>_QC``), the one of its time (``TIME_QC``) and, with
-    ``check_position``, the one of the position of the platform (``POSITION_QC``) are in ``good_qc``; the rest are
-    NaN. The position matters for moored buoys: a measurement can be flagged good while the buoy is off its mooring
-    (e.g. towed to port) and its position flagged bad. When a variable has several depths, the one with most good
-    data is taken.
+    A value is kept when its quality flag (``<variable>_QC``) and the one of its time (``TIME_QC``) are in
+    ``good_qc``; the rest are NaN. With ``check_position``, the instants whose position is flagged bad
+    (``POSITION_QC`` in :data:`BAD_POSITION_QC`) are left out too: a measurement can be flagged good while a moored
+    buoy is off its mooring (e.g. towed to port). A missing or unchecked position (flags 9 and 0, common in moored
+    buoys that do not report it) does not leave the instant out. When a variable has several depths, the one with
+    most good data is taken.
 
     Args:
         file_name (str | Path): NetCDF file of the TAC (e.g. ``IR_TS_MO_6100198.nc``).
         variables (list[str] | None): Variables (e.g. ``["VHM0", "VTPK", "VMDR"]``); None: every measured one.
         good_qc (tuple[int]): Flags taken as good (OceanSITES: 1 good, 2 probably good, 3 probably bad, 4 bad,
             8 interpolated, 9 missing).
-        check_position (bool): Leave out also the instants whose position is not good (``POSITION_QC``).
+        check_position (bool): Leave out also the instants whose position is flagged bad (``POSITION_QC`` 3 or 4).
 
     Returns:
         pd.DataFrame: Indexed by time (``time``, UTC without zone), one column per variable, rows without any good
@@ -275,7 +279,7 @@ def read_insitu(file_name, variables=None, good_qc=GOOD_QC, check_position=True)
             raise KeyError(f"{Path(file_name).name} has no {missing}; it has {sorted(ds.data_vars)}")
         good_time = np.isin(ds["TIME_QC"].values, good_qc) if "TIME_QC" in ds else np.ones(ds.sizes["TIME"], bool)
         if check_position and "POSITION_QC" in ds and ds["POSITION_QC"].dims == ("TIME",):
-            good_time &= np.isin(ds["POSITION_QC"].values, good_qc)
+            good_time &= ~np.isin(ds["POSITION_QC"].values, BAD_POSITION_QC)
         data, units, names = {}, {}, {}
         for v in variables:
             values = ds[v].values.astype(float)
