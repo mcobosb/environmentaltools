@@ -108,6 +108,7 @@ def test_read_insitu_keeps_good_data(tmp_path):
         {"VHM0": (("TIME", "DEPTH"), hs, {"units": "m", "long_name": "Hm0"}),
          "VHM0_QC": (("TIME", "DEPTH"), np.array([[1, 9], [4, 9], [2, 9], [9, 9]], dtype="int8")),
          "TIME_QC": ("TIME", np.array([1, 1, 1, 1], dtype="int8")),
+         "POSITION_QC": ("TIME", np.array([1, 1, 1, 1], dtype="int8")),
          "LONGITUDE": ("LATITUDE", [-2.475]), "DEPH": (("TIME", "DEPTH"), np.zeros((4, 2)))},
         coords={"TIME": time, "LATITUDE": [36.543]}, attrs={"platform_code": "6100198"})
     f = tmp_path / "buoy.nc"
@@ -118,6 +119,10 @@ def test_read_insitu_keeps_good_data(tmp_path):
     assert out.attrs["platform"] == "6100198" and out.attrs["units"]["VHM0"] == "m"
     with pytest.raises(KeyError, match="VTPK"):
         cop.read_insitu(f, ["VTPK"])
+    ds["POSITION_QC"][2] = 4                           # buoy off its mooring at the third instant
+    ds.to_netcdf(tmp_path / "moved.nc")
+    assert cop.read_insitu(tmp_path / "moved.nc")["VHM0"].tolist() == [1.0]
+    assert cop.read_insitu(tmp_path / "moved.nc", check_position=False)["VHM0"].tolist() == [1.0, 3.0]
 
 
 def test_old_entry_points_warn(tmp_path, fake_marine, fake_cds):

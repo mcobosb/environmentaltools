@@ -240,22 +240,26 @@ def cds(dataset, request, output, split=None, overwrite=False, unzip=True):
     return files
 
 
-def read_insitu(file_name, variables=None, good_qc=GOOD_QC):
+def read_insitu(file_name, variables=None, good_qc=GOOD_QC, check_position=True):
     """Read a file of the Copernicus Marine In Situ TAC (one platform) as a time series of good data.
 
-    A value is kept when its quality flag (``<variable>_QC``) and the one of its time (``TIME_QC``) are in
-    ``good_qc``; the rest are NaN. When a variable has several depths, the one with most good data is taken.
+    A value is kept when its quality flag (``<variable>_QC``), the one of its time (``TIME_QC``) and, with
+    ``check_position``, the one of the position of the platform (``POSITION_QC``) are in ``good_qc``; the rest are
+    NaN. The position matters for moored buoys: a measurement can be flagged good while the buoy is off its mooring
+    (e.g. towed to port) and its position flagged bad. When a variable has several depths, the one with most good
+    data is taken.
 
     Args:
         file_name (str | Path): NetCDF file of the TAC (e.g. ``IR_TS_MO_6100198.nc``).
         variables (list[str] | None): Variables (e.g. ``["VHM0", "VTPK", "VMDR"]``); None: every measured one.
         good_qc (tuple[int]): Flags taken as good (OceanSITES: 1 good, 2 probably good, 3 probably bad, 4 bad,
             8 interpolated, 9 missing).
+        check_position (bool): Leave out also the instants whose position is not good (``POSITION_QC``).
 
     Returns:
         pd.DataFrame: Indexed by time (``time``, UTC without zone), one column per variable, rows without any good
-        value left out. ``attrs`` has ``platform``, ``lon``, ``lat`` (mean position), ``units`` and ``long_name``
-        (per variable).
+        value left out. ``attrs`` has ``platform``, ``lon``, ``lat`` (nominal position of the file), ``units`` and
+        ``long_name`` (per variable).
 
     Raises:
         KeyError: A variable is not in the file.
@@ -270,6 +274,8 @@ def read_insitu(file_name, variables=None, good_qc=GOOD_QC):
         if missing:
             raise KeyError(f"{Path(file_name).name} has no {missing}; it has {sorted(ds.data_vars)}")
         good_time = np.isin(ds["TIME_QC"].values, good_qc) if "TIME_QC" in ds else np.ones(ds.sizes["TIME"], bool)
+        if check_position and "POSITION_QC" in ds and ds["POSITION_QC"].dims == ("TIME",):
+            good_time &= np.isin(ds["POSITION_QC"].values, good_qc)
         data, units, names = {}, {}, {}
         for v in variables:
             values = ds[v].values.astype(float)
