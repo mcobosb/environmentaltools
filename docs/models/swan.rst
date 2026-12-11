@@ -252,6 +252,14 @@ work: **1 the model** (grids, boundaries, physics, numerics and outputs, the
 same in every case), **2 the cases** (sea states × variants), **3 the runs**
 and **4 the analysis**. The next steps fill them for your coast.
 
+**Steps 4 to 12 done once.** The folder
+``examples/models.swan - E01 - synthetic_beach/`` of the repository is a
+project that follows them on a synthetic coast (a straight beach with parallel
+depth contours, one sea state, two variants): ``make_inputs.py`` (step 4),
+``swan.yaml`` as it is after steps 5 to 8, ``variants.csv`` and a
+``README.md`` with the command of each step and what to check in the files it
+writes.
+
 
 Step 4. Prepare your data
 -------------------------
@@ -1053,9 +1061,6 @@ Every step is a function; the project file is the same::
     swan.prepare(cfg)                                  # step 9 (prepare)
     swan.run(cfg)                                      # step 10 (run); run(cfg, variants=["komen1"]) for some
     swan.postprocess(cfg)                              # step 11 (postprocess)
-
-The example ``examples/models - E01 - swan_workflow.py`` does the four blocks
-on the idealised beach with a second variant.
 
 **Minimal example.** The project of ``new`` (step 3) from Python: a straight
 beach with a constant slope, an outer grid of 30 × 8 km (250 m) forced along

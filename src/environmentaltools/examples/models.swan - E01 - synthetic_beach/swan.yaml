@@ -1,0 +1,56 @@
+# SWAN project of the synthetic beach (example models.swan - E01): swan.yaml as it is after steps 5 to 8 of the guide
+# ("SWAN: user guide" in the documentation of environmentaltools). Made from the template of
+#   python -m environmentaltools.models.swan new <folder>
+# keeping only what is set here; every other option takes its default (annex G of the guide). Commands: README.md.
+
+
+# --- 1. THE MODEL ----------------------------------------------------------------------------------------------------
+project: synthetic_beach       # step 5: the name SWAN writes in its files (≤ 16 characters)
+
+# Step 5: the grids. An outer grid of 250 m over the whole beach (30 km × 8 km) and a nested grid of 50 m around the
+# profile of the points; both take their depths from the xyz points of make_inputs.py (step 4).
+# Step 6: the boundary of the outer grid, copied from grids_stretches.xlsx (python -m … inspect swan.yaml): the
+# longest, deepest stretch is side j = 0, 30 km at 40 m, the open sea. The lateral sides are not forced: the outer
+# grid is wide enough for their shadow to stay away from the nested grid and the points.
+grids:
+  outer:
+    regular: {xp: 0, yp: 0, alp: 0, dx: 250, dy: 250, nx: 121, ny: 33}
+    bathymetry: {file: inputs/bathymetry.xyz, columns: [0, 1, 2], positive_down: true, method: linear}
+    boundaries:
+      - segment_ij: [0, 0, 120, 0]
+  inner:
+    regular: {xp: 13000, yp: 3000, alp: 0, dx: 50, dy: 50, nx: 81, ny: 101}
+    bathymetry: {file: inputs/bathymetry.xyz}
+    nested_in: outer
+
+# Step 7: physics, numerics and spectra as in the template (the defaults, validated against Delft3D-WAVE 4.07);
+# the outputs: the points of step 4 in every grid that contains them, and maps of the nested grid.
+outputs:
+  points: inputs/points.csv
+  maps:
+    inner: {quantities: [XP, YP, DEPTH, HSIGN, TPS, DIR, DSPR]}
+
+
+# --- 2. THE CASES ----------------------------------------------------------------------------------------------------
+# Step 8: the sea states of step 4 (one row per state) × the variants of variants.csv (base and komen1: the
+# whitecapping of Delft3D-WAVE 4.07). Cases: base/oblique and komen1/oblique.
+states:
+  file: inputs/states.csv
+  id: id
+  columns: {Hs: Hs, Tp: Tp, Dir: DirM, Vv: Vv, DirV: DirV}
+variants_file: variants.csv
+
+
+# --- 3. THE RUNS (step 10) -------------------------------------------------------------------------------------------
+executable: ~/REPOSITORIOS/SWAN/swan4151/swan.exe   # the swan.exe of step 1 on this computer: change it to yours;
+                               # a list gives one per computer (the first that exists); SWAN_EXE takes precedence
+threads: 2                     # OpenMP threads of SWAN
+
+
+# --- 4. THE ANALYSIS (step 11) ---------------------------------------------------------------------------------------
+extract:
+  maps:
+    cases: [oblique]           # the maps of this state in every variant → postprocess/extract/maps/
+compare:
+  reference: base              # komen1 against base → postprocess/compare/
+  maps: {cases: [oblique], quantity: hs}

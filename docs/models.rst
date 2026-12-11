@@ -77,7 +77,8 @@ runs an idealised beach as it comes), in four blocks:
 or from the terminal: ``python -m environmentaltools.models.swan all swan.yaml``.
 Each step only does what is pending: a case whose state or variant changed (or
 every case, if the grids changed) is written again and run again; the rest are
-kept. Example: ``examples/models - E01 - swan_workflow.py``.
+kept. Example of the whole path on a synthetic beach, with every command and
+what to check after it: ``examples/models.swan - E01 - synthetic_beach/``.
 
 Step by step from scratch, from compiling SWAN to analysing the results (with
 the minimal example and the common problems): :doc:`models/swan`.
