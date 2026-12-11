@@ -204,7 +204,7 @@ so it works for any channel::
 or from the terminal: ``python -m environmentaltools.models.barrier all barrier.yaml``.
 Each step only does what is pending: a case changed in the list (or a changed
 base case) is created, run and postprocessed again; the rest are kept. Example:
-``examples/models - E02 - barrier_workflow.py``.
+``examples/models.barrier - E01 - workflow.py``.
 
 Input files are written with every digit: rounding the geometry or the
 along-channel data to 10 significant digits changes the water level by
