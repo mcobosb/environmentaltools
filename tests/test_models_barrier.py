@@ -630,17 +630,30 @@ def test_smooth_sections_keeps_equal_sections():
 
 
 def test_crossing_sections_in_a_sharp_bend(capsys):
-    """Long sections in a sharp bend cross each other; smoothing the axis directions does not hide a real crossing."""
+    """Long sections in a sharp bend cross each other; smoothing the axis directions does not hide a real crossing.
+
+    The water covers the centre of the bend, so the wet lines of neighbouring sections meet there."""
     t = np.linspace(0, np.pi, 50)
     axis = np.c_[300 * np.cos(t), 300 * np.sin(t)]                        # half circle, radius 300 m
     X, Y = np.meshgrid(np.arange(-900, 901, 5.0), np.arange(-600, 901, 5.0))
     ring = np.hypot(X, Y)
     pts = pd.DataFrame({"x": X.ravel(), "y": Y.ravel(),
-                        "z": np.where(np.abs(ring.ravel() - 300) <= 250, -5.0, 3.0)})   # 500 m wide channel
+                        "z": np.where(ring.ravel() <= 550, -5.0, 3.0)})   # the channel reaches past the centre
     _, _, report = barrier.build_geometry(pts, axis, dx=100, half_width=400, top_level=2, profile_step=5,
                                           verbose=False)
     assert report["crosses_next"].any()
     assert "cross the next one" in capsys.readouterr().out
+
+
+def test_flat_bed_at_the_axis():
+    """A flat bed: the bed is its point closest to the axis, not the first one from the left; the table is the same."""
+    from environmentaltools.models.barrier.geometry import section_table
+
+    s = np.arange(-400, 401, 10.0)
+    z = np.interp(np.abs(s), [0, 150, 400], [-5, -5, 3])                        # bed flat over 300 m
+    t = section_table(s, z, 0.0, 0.5, 2)
+    assert t["xl"].iloc[0] == t["xr"].iloc[0] == 0.0                              # before: −150, the first from the left
+    assert t["B"].iloc[-1] == 2 * np.interp(2, [-5, 3], [150, 400])             # banks where the profile says
 
 
 def test_bed_in_another_channel(capsys):

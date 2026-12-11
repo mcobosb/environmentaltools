@@ -216,7 +216,8 @@ def section_table(s, z, x=0.0, level_step=0.05, top_level=None, bed_half_width=N
         level_step (float): Vertical step of the table (m).
         top_level (float): Highest level of the table (absolute, same datum as ``z``).
         bed_half_width (float | None): The bed (lowest point) is searched for within ``±bed_half_width`` of the
-            axis; ``None``: the whole profile.
+            axis; ``None``: the whole profile. When the lowest elevation is repeated (a flat bed), the bed is its
+            point closest to the axis.
 
     Returns:
         pd.DataFrame: Columns :data:`~environmentaltools.models.barrier.CROSS_SECTION_COLUMNS` (``eta`` = water depth
@@ -228,8 +229,9 @@ def section_table(s, z, x=0.0, level_step=0.05, top_level=None, bed_half_width=N
     inner = np.isfinite(zz) & (np.abs(s) <= (np.inf if bed_half_width is None else bed_half_width))
     if not inner.any():
         raise ValueError(f"Section x = {x:g}: no DEM data near the axis")
-    imin = int(np.flatnonzero(inner)[np.argmin(zz[inner])])
-    zmin = zz[imin]
+    zmin = zz[inner].min()
+    lowest = np.flatnonzero(inner & (zz == zmin))                  # a flat bed: its point closest to the axis
+    imin = int(lowest[np.argmin(np.abs(s[lowest]))])
     if top_level is None or top_level <= zmin:
         raise ValueError(f"Section x = {x:g}: top_level must be above its bed ({zmin:g})")
     left_max = np.maximum.accumulate(zz[imin::-1])
@@ -775,7 +777,7 @@ def plot_geometry_zoom(cs, along, dem=None, reaches_km=None, window_m=3000.0, to
     n = len(reaches_km)
     cols = 2 if n > 1 else 1
     rows = int(np.ceil(n / cols))
-    fig, axes = plt.subplots(rows, cols, figsize=(6.2 * cols, 5.6 * rows), squeeze=False)
+    fig, axes = plt.subplots(rows, cols, figsize=(6.2 * cols, 5.6 * rows), squeeze=False, layout="constrained")
     colours = _channel_colours(float(cs["z"].min()), float(top))
     offsets = [[_value_at(tables[x], top, "xl"), 0.0, _value_at(tables[x], top, "xr")] for x in xs]
     lx, ly = section_points(along, offsets)            # one row per section: left bank, axis, right bank
@@ -815,7 +817,7 @@ def plot_geometry_zoom(cs, along, dem=None, reaches_km=None, window_m=3000.0, to
     fig.suptitle(f"Sections in detail: axis (black, dots at the sections), wet line at {top:g} m (blue) and whole "
                  f"section, to the top of its table at {table_top:g} m (grey)", x=0.01, ha="left", fontsize=10)
     if file_name is not None:
-        fig.savefig(file_name, dpi=150)
+        fig.savefig(file_name, dpi=150, bbox_inches="tight")    # square panels leave blank bands otherwise
     return fig
 
 
