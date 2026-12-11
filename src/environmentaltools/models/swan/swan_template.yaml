@@ -4,9 +4,10 @@
 #
 #   python -m environmentaltools.models.swan inspect swan.yaml       1. THE MODEL: grids.png and grids_stretches.xlsx
 #                                                                        to choose the boundaries; once written, also
-#                                                                        grids_boundaries.png
+#                                                                        grids_boundaries.png (in outputs/1_inspect)
 #   python -m environmentaltools.models.swan prepare swan.yaml       2. THE CASES: one folder per case (sea states ×
-#                                                                        variants); review cases/cases_overview.xlsx
+#                                                                        variants); review
+#                                                                        outputs/2_prepare/cases_overview.xlsx
 #   python -m environmentaltools.models.swan run swan.yaml           3. THE RUNS: SWAN in the cases without result
 #   python -m environmentaltools.models.swan postprocess swan.yaml   4. THE ANALYSIS: convergence.xlsx, extract/
 #                                                                        (points.xlsx, maps), compare/ (variants)
@@ -20,11 +21,16 @@
 # 'inspect' draws the grids and lists the stretches of water along their sides (side, segment_ij, depths): the
 # open-sea boundary is usually the longest, deepest stretch. From Python: cfg = swan.load_config("swan.yaml"), then
 # swan.inspect_grids(cfg), swan.prepare(cfg), swan.run(cfg), swan.postprocess(cfg).
+#
+# What you write is here and in inputs/; what the steps write goes in outputs/, one folder per step in the order of the
+# work: 1_inspect, 2_prepare, 3_run, 4_postprocess (delete outputs/ and run 'all' to start again). Each folder can go
+# anywhere: inspect_dir, cases_dir, results_dir, postprocess_dir.
 # =====================================================================================================================
 
 
 # --- 1. THE MODEL: grids, boundaries, physics, numerics and outputs, the same in every case --------------------------
 project: ideal_beach           # PROJECT name in SWAN (≤ 16 characters)
+inspect_dir: outputs/1_inspect # figures and table of the step inspect (grids, stretches, boundaries)
 
 # Grids in any order; a nested grid gives `nested_in` and is forced by the 2-D spectra of its parent
 # along its whole perimeter (as Delft3D-WAVE does). A non-nested grid needs `boundaries`.
@@ -109,7 +115,7 @@ variants: {}                   # or here (both can be used)
 #  S0: {physics: {wcap: WCAP KOMEN delta=1}}
 #  D2: {boundary_spectrum: {spreading_value: 2.0}}
 
-cases_dir: cases               # generated cases (+ _common/ with grid files and cases.csv)
+cases_dir: outputs/2_prepare   # generated cases (+ _common/ with the grid files; cases.csv, states.png)
 overview_file: null            # cases, their status and the variants side by side (null → <cases_dir>/cases_overview.xlsx)
 
 
@@ -119,14 +125,15 @@ executable: auto               # path to swan_omp.exe / swan.exe, a list (one pe
 search_dirs: ["C:/Program Files/Deltares", "C:/SWAN"]
 threads: null                  # OpenMP threads (null → all cores)
 timeout_hours: 3               # per grid and case
-results_dir: results           # results copied back here (one folder per case, done.json when finished)
-run_dir: null                  # local folder where SWAN runs (e.g. C:/SWAN_RUNS/my_project); null → <results>/../_run
+results_dir: outputs/3_run     # results copied back here (one folder per case, done.json when finished)
+run_dir: null                  # local folder where SWAN runs (e.g. C:/SWAN_RUNS/my_project); null → <results_dir>/_run,
+                               # removed when its cases finish (a failed case stays there, to look at it)
 keep_run_dir: false            # keep the local run folder of finished cases
 archive_dir: null              # local folder for heavy outputs not copied to results (maps with store: archive)
 
 
 # --- 4. THE ANALYSIS: one section per mode (a mode without its section is not done) ------------------------------------
-postprocess_dir: postprocess   # convergence.xlsx (always: the check of the runs) and one folder per mode
+postprocess_dir: outputs/4_postprocess   # convergence.xlsx (always: the check of the runs) and one folder per mode
 
 extract:                       # THE RESULTS OF EVERY CASE → extract/: points.xlsx (every case × grid × point, with its
                                # sea state and date) and maps/<case>.png

@@ -85,11 +85,23 @@ def is_done(cfg, case):
     return (cfg.results_dir / case / "done.json").exists()
 
 
+def _remove_empty(folder):
+    """Remove the empty folders under ``folder`` and ``folder`` itself if it is left empty (failed cases stay)."""
+    folder = Path(folder)
+    if not folder.is_dir():
+        return
+    for d in sorted((p for p in folder.rglob("*") if p.is_dir()), key=lambda p: len(p.parts), reverse=True):
+        if not any(d.iterdir()):
+            d.rmdir()
+    if not any(folder.iterdir()):
+        folder.rmdir()
+
+
 def run(cfg, filter=None, cases=None, threads=None, force=False, variants=None, verbose=True):
     """Run the prepared cases that are not finished yet.
 
-    For each case: copy the case and the ``_common`` files to ``run_dir`` (local
-    disk), run every grid in order (``INPUT_<k>_<grid>`` → ``INPUT``; ``PRINT`` →
+    For each case: copy the case and the ``_common`` files to ``run_dir`` (a local
+    disk; default ``results_dir/_run``, removed when its cases finish), run every grid in order (``INPUT_<k>_<grid>`` → ``INPUT``; ``PRINT`` →
     ``PRINT_<grid>``), stop if a grid fails, and copy the outputs (tables,
     spectra, PRINT, Errfile, screen logs, INPUT files) to ``results_dir/<case>``.
     An executable that cannot be started (e.g. a build for another system) fails
@@ -115,7 +127,7 @@ def run(cfg, filter=None, cases=None, threads=None, force=False, variants=None, 
     exe = swan_executable(cfg)
     env = library_environment(exe, threads=threads or cfg["threads"])
     root, res_root = cfg.cases_dir, cfg.results_dir
-    run_root = cfg.path(cfg["run_dir"]) if cfg["run_dir"] else res_root.parent / "_run"
+    run_root = cfg.path(cfg["run_dir"]) if cfg["run_dir"] else res_root / "_run"
     timeout = cfg["timeout_hours"] * 3600 if cfg["timeout_hours"] else None
     todo = case_folders(root)
     if cfg["variants"]:                                  # only the active variants (or those asked for)
@@ -208,6 +220,7 @@ def run(cfg, filter=None, cases=None, threads=None, force=False, variants=None, 
         if not ok and k == 1:
             print(f"The first case failed: check screen_*.log and PRINT_* in {wd}")
             break
+    _remove_empty(run_root)                              # finished cases leave their variant folders empty
     if verbose:
         _report_diagnostics(diagnostics)
     df = pd.DataFrame(log)

@@ -237,14 +237,33 @@ Step 3. Check the installation with the idealised beach
   cross-shore profile at 20, 10, 5 and 2 m depth (``points.csv``). The model
   has an outer grid of 30 × 8 km (250 m) forced along its offshore side and a
   grid of 4 × 5 km (50 m) nested in it.
-- ``all`` prepares the cases (``cases/``), runs them (``results/``) and
-  analyses them (``postprocess/``). About 20 s with 2 threads; ``--threads``
-  sets how many cores SWAN uses (all by default).
+- ``all`` prepares the cases, runs them and analyses them (the steps
+  ``prepare``, ``run`` and ``postprocess``). About 20 s with 2 threads;
+  ``--threads`` sets how many cores SWAN uses (all by default).
+
+What you write stays next to ``swan.yaml``; what the steps write goes in
+``outputs/``, one folder per step, in the order of the work:
+
+.. code-block:: text
+
+   swan_demo/
+     swan.yaml             you edit it (the four blocks)
+     inputs/               your data (bathymetry, sea states, points)
+     outputs/              written by the steps: delete it and run 'all' to start again
+       1_inspect/          step inspect: the grids and their boundaries (step 6)
+       2_prepare/          step prepare: one folder per case, cases_overview.xlsx, states.png
+       3_run/              step run: the results of each case
+       4_postprocess/      step postprocess: convergence.xlsx and one folder per mode of the analysis
+
+Each of them can go anywhere, with its key in ``swan.yaml``: ``inspect_dir``,
+``cases_dir``, ``results_dir`` and ``postprocess_dir`` (e.g. the results on a
+large local disk, the rest in a synced folder).
 
 :Check: the screen ends with ``OK`` for the three cases;
-   ``postprocess/convergence.xlsx`` has every grid of every case converged
-   (``converged`` true, ``errors`` 0), and ``postprocess/extract/`` has
-   ``points.xlsx`` and ``maps/storm.png``.
+   ``outputs/4_postprocess/convergence.xlsx`` has every grid of every case
+   converged (``converged`` true, ``errors`` 0), and
+   ``outputs/4_postprocess/extract/`` has ``points.xlsx`` and
+   ``maps/storm.png``.
 
 The project file ``swan.yaml`` is the only file you edit from now on. Every
 option is explained in the file itself, in four blocks in the order of the
@@ -389,7 +408,8 @@ Draw the grids and list the stretches of water along their sides:
 
    python -m environmentaltools.models.swan inspect my_coast/swan.yaml
 
-The step ``inspect`` (:func:`inspect_grids`) writes next to ``swan.yaml``:
+The step ``inspect`` (:func:`inspect_grids`) writes in ``outputs/1_inspect/``
+(``inspect_dir``):
 
 - ``grids.png``: every grid (the depth of the first one, the outline of the
   others), each stretch of water along the sides of the grids that need
@@ -588,8 +608,8 @@ Step 9. Prepare the cases and review them
 -----------------------------------------
 
 :You need: steps 5 to 8.
-:You get: one folder per case in ``cases/`` (what SWAN reads),
-   ``cases/cases_overview.xlsx`` and ``cases/states.png``.
+:You get: one folder per case in ``outputs/2_prepare/`` (what SWAN reads),
+   ``outputs/2_prepare/cases_overview.xlsx`` and ``outputs/2_prepare/states.png``.
 
 .. code-block:: bash
 
@@ -599,13 +619,13 @@ The step ``prepare`` (:func:`prepare`) builds every case in memory and compares
 it with the one on disk: new and changed cases are written (their result
 becomes pending), the rest are kept. It writes:
 
-- ``cases/_common/``: the grid and bottom files, the nesting points and the
+- ``outputs/2_prepare/_common/``: the grid and bottom files, the nesting points and the
   output points, shared by every case;
-- ``cases/<case>/``: one command file per grid (``INPUT_<k>_<grid>``, in the
+- ``outputs/2_prepare/<case>/``: one command file per grid (``INPUT_<k>_<grid>``, in the
   order they run) and ``case.json`` (state, variant, stages);
-- ``cases/cases.csv``: one row per case with its state, variant and status;
-- ``cases/cases_overview.xlsx`` (:func:`write_overview`);
-- ``cases/states.png`` (:func:`plot_states`): the sea states as SWAN will
+- ``outputs/2_prepare/cases.csv``: one row per case with its state, variant and status;
+- ``outputs/2_prepare/cases_overview.xlsx`` (:func:`write_overview`);
+- ``outputs/2_prepare/states.png`` (:func:`plot_states`): the sea states as SWAN will
   read them: Hs against Tp, and the directions (coming from) with Hs and
   with the wind speed.
 
@@ -617,7 +637,7 @@ becomes pending), the rest are kept. It writes:
    ``variants`` (every value a variant can change, base and variants side by
    side, in orange what a variant changes) and the sheet ``grids`` (grids in
    computation order, nodes, parent). Open one command file
-   (``cases/<case>/INPUT_1_<grid>``): the boundary, the wind and the physics
+   (``outputs/2_prepare/<case>/INPUT_1_<grid>``): the boundary, the wind and the physics
    are written in SWAN's language, as SWAN will read them (Annex A).
 
 
@@ -625,8 +645,8 @@ Step 10. Run the cases
 ----------------------
 
 :You need: the cases of step 9 and SWAN (step 2).
-:You get: ``results/<case>/``: the tables and maps of each grid, SWAN's
-   reports and ``done.json``; ``results/run_log.csv``.
+:You get: ``outputs/3_run/<case>/``: the tables and maps of each grid, SWAN's
+   reports and ``done.json``; ``outputs/3_run/run_log.csv``.
 
 .. code-block:: bash
 
@@ -639,7 +659,7 @@ Step 10. Run the cases
 The step ``run`` (:func:`run`) runs the cases without ``done.json`` of the
 active variants, one after the other. For each case it copies the case and the
 ``_common`` files to a local folder (``run_dir``), runs every grid in order
-and copies the outputs to ``results/<case>``. A case is finished when every
+and copies the outputs to ``outputs/3_run/<case>``. A case is finished when every
 grid wrote its outputs; if the **first** case fails, the batch stops (the
 other cases would fail the same way). Interrupted? Run it again: it goes on
 where it stopped.
@@ -650,8 +670,8 @@ In block 3 of ``swan.yaml``:
 - ``threads``: OpenMP threads (all cores by default; ``--threads`` overrides
   it);
 - ``timeout_hours``: limit per grid and case;
-- ``run_dir``: the local folder where SWAN runs (by default ``_run`` next to
-  ``results_dir``). ``run_dir`` on a local disk and ``results_dir`` on a
+- ``run_dir``: the local folder where SWAN runs (by default ``_run`` in
+  ``results_dir``, removed when its cases finish). ``run_dir`` on a local disk and ``results_dir`` on a
   network or synced folder is the usual set-up: SWAN computes locally and only
   what is useful is copied;
 - ``keep_run_dir: true``: keep the local run folder of finished cases (it is
@@ -666,7 +686,7 @@ In block 3 of ``swan.yaml``:
    ``cases_overview.xlsx`` (written again by ``run``) says which cases are
    ``done`` and which are still ``pending``. A
    failed case: open ``PRINT_<grid>`` and ``Errfile_<grid>`` in
-   ``results/<case>`` first, then `Annex D. Common problems`_. The outputs are
+   ``outputs/3_run/<case>`` first, then `Annex D. Common problems`_. The outputs are
    described in `Annex B. The outputs`_.
 
 
@@ -674,7 +694,7 @@ Step 11. Analyse the results
 ----------------------------
 
 :You need: the results of step 10.
-:You get: in ``postprocess/``: ``convergence.xlsx`` and one folder per mode
+:You get: in ``outputs/4_postprocess/``: ``convergence.xlsx`` and one folder per mode
    with a section in block 4: ``extract/`` (``points.xlsx`` and the maps of
    the cases you choose), ``compare/`` (variants against a reference) and
    ``observations/`` (the model against buoys).
@@ -826,7 +846,7 @@ Annex A. SWAN files
 -------------------
 
 A **case** is a folder with one command file per grid, ``INPUT_<k>_<grid>``,
-plus the files of ``cases/_common/``. The workflow writes them all; this annex
+plus the files of ``outputs/2_prepare/_common/``. The workflow writes them all; this annex
 is for reading them. SWAN reads its commands from a file called ``INPUT`` in
 the folder it runs in: :func:`run` copies each command file there in turn.
 
@@ -861,7 +881,7 @@ CLOSED``) instead of ``BOUN SHAPE``/``BOUN SIDE``. In ``_common/``:
 Annex B. The outputs
 --------------------
 
-In ``results/<case>/``:
+In ``outputs/3_run/<case>/``:
 
 - ``points_<grid>.tab``, ``map_<grid>.tab``, ``spec_<grid>.sp2``: the tables
   and spectra of step 7;
@@ -971,7 +991,7 @@ results are right; ``prepare`` writes the cases again with ``COMPUTE``.
 
 **The first case fails with a "missing outputs" error**: SWAN stopped before
 writing its tables. Look at ``PRINT_<grid>`` and ``Errfile_<grid>`` in
-``results/<case>`` (the run folder is also kept). Typical causes: a named
+``outputs/3_run/<case>`` (the run folder is also kept). Typical causes: a named
 command of ``physics``/``numerics`` that this SWAN version does not accept (they
 are written verbatim), or 0 m/s of wind with SWAN 41.51 because the wind columns
 are not where ``states: columns`` says (the module raises the speeds it reads to

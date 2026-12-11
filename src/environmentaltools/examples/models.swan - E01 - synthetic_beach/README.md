@@ -17,7 +17,8 @@ done once per computer and are not repeated here. Write the path of your `swan.e
 `swan.yaml` (block 3), or set the environment variable `SWAN_EXE`, which takes precedence.
 
 Run the commands below from this folder, one after the other, and check what each one writes before going on.
-Every output is ignored by git (`.gitignore`): delete them when you are done.
+What the steps write goes in `outputs/`, one folder per step (`1_inspect`, `2_prepare`, `3_run`, `4_postprocess`);
+it and `inputs/` are ignored by git (`.gitignore`): delete them when you are done.
 
 ## Step 4. The data
 
@@ -37,7 +38,7 @@ Writes `inputs/bathymetry.xyz` (x, y, depth positive downwards), `inputs/states.
 python -m environmentaltools.models.swan inspect swan.yaml
 ```
 
-Writes `grids.png`, `grids_stretches.xlsx` and `grids_boundaries.png`.
+Writes `outputs/1_inspect/`: `grids.png`, `grids_stretches.xlsx` and `grids_boundaries.png`.
 **Check:** in `grids_stretches.xlsx` the longest, deepest stretch is `outer`, side `j = 0`, `segment_ij`
 `[0, 0, 120, 0]` (30 km at 40 m): the boundary written in `swan.yaml`. In `grids_boundaries.png` that side is red,
 the nested grid and the four points are inside the outer grid, and no warning of nodes outside the bathymetry
@@ -55,10 +56,10 @@ states of `inputs/states.csv`, one case per state).
 python -m environmentaltools.models.swan prepare swan.yaml
 ```
 
-Writes `cases/` (`_common/`, `oblique/`, `cases.csv`), `cases/cases_overview.xlsx` and `cases/states.png`.
+Writes `outputs/2_prepare/` (`_common/`, `oblique/`, `cases.csv`, `cases_overview.xlsx` and `states.png`).
 **Check:** `states.png` shows one state at Tp 10 s, Hs 2 m, coming from 200° with wind from 200°.
 `cases_overview.xlsx`: one case `created`, `pending`; the sheet `grids` has `outer` then `inner`. In
-`cases/oblique/INPUT_1_outer`: `BOUN SEGMENT IJ 0 0 120 0` with `PAR 2.00 10.00 200.00`, `WIND 10.00 200.00` and
+`outputs/2_prepare/oblique/INPUT_1_outer`: `BOUN SEGMENT IJ 0 0 120 0` with `PAR 2.00 10.00 200.00`, `WIND 10.00 200.00` and
 the physics of the template; `INPUT_2_inner` is forced by `outer` (`BOUN NEST`).
 
 ## Step 10. Run the cases
@@ -67,8 +68,8 @@ the physics of the template; `INPUT_2_inner` is forced by `outer` (`BOUN NEST`).
 python -m environmentaltools.models.swan run swan.yaml
 ```
 
-Writes `results/oblique/` (tables and map of each grid, `PRINT_<grid>`, `done.json`) and
-`results/run_log.csv`.
+Writes `outputs/3_run/oblique/` (tables and map of each grid, `PRINT_<grid>`, `done.json`) and
+`outputs/3_run/run_log.csv`.
 **Check:** `OK` for the case. The nested grid gives the warning `Differences in wave height at the boundary`:
 in `PRINT_inner` the nodes listed are in the last rows (`iy` 99 to 101), at the coast, where the waves have already
 broken, so it is harmless (annex D of the guide). The column `result` of `cases_overview.xlsx` is now `done`.
@@ -79,7 +80,7 @@ broken, so it is harmless (annex D of the guide). The column `result` of `cases_
 python -m environmentaltools.models.swan postprocess swan.yaml
 ```
 
-Writes in `postprocess/`: `convergence.xlsx`, `extract/points.xlsx` and `extract/maps/oblique.png`.
+Writes in `outputs/4_postprocess/`: `convergence.xlsx`, `extract/points.xlsx` and `extract/maps/oblique.png`.
 **Check:** in `convergence.xlsx` every grid `converged` with `errors` 0. In `points.xlsx` and the maps, the waves
 turn towards the coast (the direction gets closer to 180°, the normal to the coast, from P20 to P02) and break in
 shallow water (Hs drops at P02).

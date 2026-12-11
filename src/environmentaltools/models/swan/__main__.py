@@ -2,9 +2,9 @@
 
 Steps (block 1 of the project file, the model, is written into every case by prepare):
     new           create a project: <folder>/swan.yaml (four blocks, an idealised beach that runs) and inputs/
-    inspect       1. the grids, before writing the boundaries: grids.png and grids_stretches.xlsx (the stretches of
-                  water along their sides, to choose the open-sea boundary); once they are written, also
-                  grids_boundaries.png (the forced stretches and the points)
+    inspect       1. the grids, before writing the boundaries, in outputs/1_inspect (inspect_dir): grids.png and
+                  grids_stretches.xlsx (the stretches of water along their sides, to choose the open-sea boundary);
+                  once they are written, also grids_boundaries.png (the forced stretches and the points)
     prepare       2. the cases: create or update them (sea states × variants) and the overview to review them
     run           3. the runs: SWAN in the cases without result (only the active variants; --variant NAME,
                   --case NAME, --filter TEXT for some; --again to repeat)
@@ -61,14 +61,18 @@ def main(argv=None):
 
 
 def inspect(project):
-    """Step 6 of the guide: the grids and the stretches of water along their sides, next to the project file; with
-    the boundaries written, also the forced stretches."""
+    """Step 6 of the guide: the grids and the stretches of water along their sides, in ``inspect_dir``; with the
+    boundaries written, also the forced stretches. The project file is read as it is: its boundaries can be missing."""
     import yaml
+
+    from .config import DEFAULTS
 
     raw = yaml.safe_load(project.read_text(encoding="utf-8")) or {}
     pts = (raw.get("outputs") or {}).get("points")
     points = project.parent / pts if isinstance(pts, str) and (project.parent / pts).exists() else None
-    figure, table_file = project.parent / "grids.png", project.parent / "grids_stretches.xlsx"
+    folder = (project.parent / Path(raw.get("inspect_dir") or DEFAULTS["inspect_dir"]).expanduser()).resolve()
+    folder.mkdir(parents=True, exist_ok=True)
+    figure, table_file = folder / "grids.png", folder / "grids_stretches.xlsx"
     table = inspect_grids(project, points=points, file_name=figure, table_file=table_file)
     print(table[["grid", "side", "segment_ij", "depth_mean", "length_km"]].to_string(index=False))
     print(f"Grids: {figure}\nStretches: {table_file}\nThe open-sea boundary is usually the longest, deepest "
@@ -78,7 +82,7 @@ def inspect(project):
     except ValueError as exc:                           # usually: no boundaries yet
         print(f"Boundaries: not drawn ({exc})")
         return
-    f = project.parent / "grids_boundaries.png"
+    f = folder / "grids_boundaries.png"
     plot_grids(cfg).figure.savefig(f, dpi=150, bbox_inches="tight")
     print(f"Boundaries: {f} (forced stretches and points)")
 

@@ -31,8 +31,9 @@ from ..common.grids import Grid
 #: ZyS article (Bergillos et al., 2017 + Komen delta = 0).
 DEFAULTS = {
     "project": "swan",
-    "cases_dir": "cases",
-    "results_dir": "results",
+    "inspect_dir": "outputs/1_inspect",      # what the steps write: outputs/, one folder per step
+    "cases_dir": "outputs/2_prepare",
+    "results_dir": "outputs/3_run",
     "archive_dir": None,
     "run_dir": None,
     "executable": "auto",
@@ -78,7 +79,7 @@ DEFAULTS = {
     "variants_file": None,
     "active_variants": None,     # variants prepared and run (null → all); each one is a folder of cases
     "overview_file": None,
-    "postprocess_dir": "postprocess",
+    "postprocess_dir": "outputs/4_postprocess",
     # block 4: one section per mode; a mode without a section (None) is not done
     "extract": {"enabled": True, "grids": None, "format": "xlsx",
                 "maps": {"cases": [], "quantity": None}},     # map figures of these cases (all their saved maps)

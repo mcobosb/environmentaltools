@@ -1,7 +1,8 @@
 # SWAN project of the synthetic beach (example models.swan - E01): swan.yaml as it is after steps 5 to 8 of the guide
 # ("SWAN: user guide" in the documentation of environmentaltools). Made from the template of
 #   python -m environmentaltools.models.swan new <folder>
-# keeping only what is set here; every other option takes its default (annex G of the guide). Commands: README.md.
+# keeping only what is set here; every other option takes its default (annex G of the guide), e.g. what the steps
+# write goes in outputs/ (1_inspect, 2_prepare, 3_run, 4_postprocess). Commands: README.md.
 
 
 # --- 1. THE MODEL ----------------------------------------------------------------------------------------------------

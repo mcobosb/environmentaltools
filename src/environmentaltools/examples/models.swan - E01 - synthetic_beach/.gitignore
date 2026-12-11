@@ -1,9 +1,3 @@
 # everything the steps write (the example keeps only what a user writes)
 inputs/
-cases/
-results/
-_run/
-postprocess/
-grids.png
-grids_stretches.xlsx
-grids_boundaries.png
+outputs/
