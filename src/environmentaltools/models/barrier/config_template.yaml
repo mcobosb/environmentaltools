@@ -24,7 +24,8 @@ hydrodynamics:
       type: elevation
       file: $tide_file                # seconds since start_date, m, same vertical datum as the geometry
   forcing:                            # required, even without tributaries
-    tributaries_file:                 # lateral inflows (write_tributaries); empty: none
+    tributaries_file: ''              # lateral inflows (write_tributaries); '': none (an empty key or null is
+                                      # read by BARRIER before bb98e6a as a file called 'null')
   courant_number: $courant_number     # lower it (0.15) if the solution blows up
   tvd_limiter:                        # keep it enabled: without it BARRIER does not change the interior of the channel
     enabled: true

@@ -1275,7 +1275,7 @@ Open ``results/<case>/barrier_console.txt``. Typical causes:
 
 - ``YAML parsing error: invalid node; first invalid key: "forcing"``: the
   section ``hydrodynamics.forcing`` must exist, even without tributaries
-  (``forcing: {tributaries_file: null}``). The same happens without
+  (``forcing: {tributaries_file: ''}``). The same happens without
   ``hydrodynamics.initial_conditions`` (``initial_conditions: {type: calm}``).
   :func:`new_base_case` writes both.
 - A header line without ``;`` in an input series: BARRIER stops instead of
@@ -1549,7 +1549,9 @@ value or ``null`` is no file.
    * - ``forcing.tributaries_file``
      - —
      - Tributaries (:func:`write_tributaries`); also ``lateral_inflows``
-     - The section ``forcing`` is required, even empty
+     - The section ``forcing`` is required, even empty. No tributaries: ``''``; an empty key or ``null`` is read
+       by BARRIER before ``bb98e6a`` as a file called ``null`` (``cannot open …/null`` on the screen; it goes on
+       without tributaries)
    * - ``courant_number``
      - automatic
      - Courant number of the computational step
