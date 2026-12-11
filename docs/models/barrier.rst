@@ -276,6 +276,13 @@ the work: **1 the model** (the base case: sections ``geometry``,
 ``parameters`` and ``simulation``), **2 the cases**, **3 the runs** and **4
 the analysis**. The next steps fill them for your channel.
 
+**Steps 4 to 12 done once.** The folder
+``examples/models.barrier - E01 - synthetic_channel/`` of the repository is a
+project that follows them on a synthetic estuary (a straight channel built from
+a DEM and an axis, a tide with dates, one case): ``make_inputs.py`` (step 4),
+``barrier.yaml`` as it is after steps 5 to 8 and a ``README.md`` with the
+command of each step and what to check in the files it writes.
+
 
 Step 4. Prepare your data
 -------------------------

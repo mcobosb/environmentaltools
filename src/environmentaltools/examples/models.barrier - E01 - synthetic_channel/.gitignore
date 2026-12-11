@@ -1,0 +1,7 @@
+# everything the steps write (the example keeps only what a user writes)
+inputs/
+base_case/
+base_report/
+cases/
+results/
+postprocess/

@@ -1,0 +1,50 @@
+# BARRIER project of the synthetic channel (example models.barrier - E01): barrier.yaml as it is after steps 5 to 8 of
+# the guide ("BARRIER: user guide" in the documentation of environmentaltools). Made from the template of
+#   python -m environmentaltools.models.barrier new <folder>
+# keeping only what is set here; every other option takes its default (the template). Commands: README.md.
+
+
+# --- 1. THE MODEL: the base case -------------------------------------------------------------------------------------
+base_case: base_case            # folder of the base case, written by the step base
+
+# Step 5: the geometry, from the DEM and the axis of make_inputs.py (step 4): sections every 500 m along the axis,
+# profiles 1 km long on each side (beyond the banks at top_level), tables up to +5 m. Built and checked in step 6.
+geometry:
+  type: dem
+  dem: inputs/dem.tif
+  axis: inputs/axis.csv
+  dx: 500                       # distance between sections along the axis (m)
+  half_width: 1000              # profile length on each side of the axis (m)
+  top_level: 5                  # highest level of the tables (m), above the highest water expected
+  check_level: 1                # level of the report (m): the high tide
+
+# Step 7: the parameters (the same Manning n in every section; Sf, beta and Kh as the template) and the simulation:
+# 14 days with the tide of step 4 at the mouth, 50 m3/s from upstream, sea water of 36 psu and fresh river water.
+parameters:
+  nmann: 0.025
+simulation:
+  start: 2020-01-01
+  end: 2020-01-15
+  tide: inputs/tide.csv
+  discharge: 50
+  salinity: 36
+  river_salinity: 0
+
+
+# --- 2. THE CASES ----------------------------------------------------------------------------------------------------
+# Step 8: one case, the base case as it is. With more cases, a table (cases_file: cases.xlsx) is easier.
+cases:
+  base_case: {}
+
+
+# --- 3. THE RUNS (step 10) -------------------------------------------------------------------------------------------
+executable: ~/REPOSITORIOS/Barrier/cmake-build-macos-maccormack/barrier   # the barrier of step 1 on this computer:
+                                # change it to yours; a list gives one per computer (the first that exists);
+                                # BARRIER_EXE takes precedence
+
+
+# --- 4. THE ANALYSIS (step 11) ---------------------------------------------------------------------------------------
+extract:                        # series at three points (km to the mouth) → postprocess/extract/base_case/
+  points: {Mouth: 0, Middle: 10, Head: 19}
+  variables: [eta, S]
+  along_channel: {variable: S, levels: [1, 5, 10, 20]}
