@@ -60,14 +60,15 @@ def plot_grids(cfg, ax=None, every=10, depth=True):
                 bx, by = np.asarray(spec["segment_xy"], dtype=float).T
             else:
                 continue
-            ax.plot(bx, by, color="r", lw=3, alpha=0.8, solid_capstyle="butt",
-                    label="forced boundary" if not ax.get_legend_handles_labels()[1].count("forced boundary") else None)
+            _side_line(ax, bx, by, "red", 3.5,
+                       label="forced boundary" if not ax.get_legend_handles_labels()[1].count("forced boundary") else None)
     pts = cfg["outputs"].get("points")
     if pts is not None:
         p = pd.read_csv(cfg.path(pts)) if isinstance(pts, str) else pd.DataFrame(pts)
         ax.plot(p.x, p.y, "k^", ms=5)
         for r in p.itertuples():
             ax.annotate(getattr(r, "name", ""), (r.x, r.y), fontsize=7, xytext=(3, 3), textcoords="offset points")
+    _grid_margin(ax)
     ax.set_aspect("equal")
     _km_axes(ax)
     ax.legend(fontsize=8)
@@ -140,6 +141,21 @@ def _map_shape(cfg, grid):
         i1, i2, j1, j2 = sub
         return j2 - j1 + 1, i2 - i1 + 1
     return cfg.grids()[grid].shape
+
+
+def _side_line(ax, x, y, color, lw, **kw):
+    """Draw a stretch along a grid side on top of the depth and the grid lines, with a white edge."""
+    from matplotlib import patheffects
+
+    return ax.plot(x, y, color=color, lw=lw, solid_capstyle="butt", zorder=5,
+                   path_effects=[patheffects.Stroke(linewidth=lw + 2.5, foreground="white"), patheffects.Normal()],
+                   **kw)
+
+
+def _grid_margin(ax, margin=0.03):
+    """Leave room around the grids, so that a line along their sides is not hidden under the frame of the axes."""
+    ax.use_sticky_edges = False                              # pcolormesh would keep the limits at its edges
+    ax.margins(margin)
 
 
 def _km_axes(ax):
@@ -456,7 +472,7 @@ def inspect_grids(grids, points=None, depmin=0.05, file_name=None, table_file=No
                        shading="auto")
     fig.colorbar(pc, ax=ax, label=f"depth of '{first.name}' (m)", orientation="horizontal", fraction=0.04, pad=0.08)
     norm = Normalize(0, max(1.0, float(table["depth_max"].max())) if len(table) else 1.0)
-    cmap = plt.get_cmap("plasma_r")
+    cmap = plt.get_cmap("autumn_r")                         # deep stretches red, as the forced boundaries later
     for k, (name, g) in enumerate(gs.items()):
         j, i = g.perimeter()
         ax.plot(np.r_[g.x[j, i], g.x[0, 0]], np.r_[g.y[j, i], g.y[0, 0]], color="0.35", lw=0.8)
@@ -465,7 +481,7 @@ def inspect_grids(grids, points=None, depmin=0.05, file_name=None, table_file=No
             jj, ii = g.sides()[r.side]
             sel = slice(j1, j2 + 1) if r.side.startswith("i") else slice(i1, i2 + 1)
             jj, ii = jj[sel], ii[sel]
-            ax.plot(g.x[jj, ii], g.y[jj, ii], color=cmap(norm(r.depth_mean)), lw=4, solid_capstyle="butt")
+            _side_line(ax, g.x[jj, ii], g.y[jj, ii], cmap(norm(r.depth_mean)), 4)
             m = len(jj) // 2
             xm, ym = g.x[jj[m], ii[m]], g.y[jj[m], ii[m]]
             u = np.array([np.nanmean(g.x) - xm, np.nanmean(g.y) - ym])      # label towards the inside of the grid
@@ -475,7 +491,8 @@ def inspect_grids(grids, points=None, depmin=0.05, file_name=None, table_file=No
                         ha="left" if u[0] >= 0 else "right", va="bottom" if u[1] >= 0 else "top",
                         arrowprops=dict(arrowstyle="-", color="0.4", lw=0.6),
                         bbox=dict(facecolor="white", edgecolor="0.6", alpha=0.85, pad=1.5))
-        ax.annotate(f"{name} (0, 0)", (g.x[0, 0], g.y[0, 0]), fontsize=7, color="0.3")
+        ax.annotate(f"{name} (0, 0)", (g.x[0, 0], g.y[0, 0]), fontsize=7, color="0.3", xytext=(4, 6),
+                    textcoords="offset points", zorder=6, bbox=dict(facecolor="white", edgecolor="none", alpha=0.7, pad=1))
     if points is not None:
         p = pd.read_csv(points) if isinstance(points, (str, Path)) else pd.DataFrame(points)
         ax.plot(p.x, p.y, "k^", ms=6)
@@ -483,12 +500,13 @@ def inspect_grids(grids, points=None, depmin=0.05, file_name=None, table_file=No
             ax.annotate(getattr(r, "name", ""), (r.x, r.y), fontsize=8, xytext=(3, -9), textcoords="offset points")
     fig.colorbar(plt.cm.ScalarMappable(norm=norm, cmap=cmap), ax=ax, label="mean depth of the stretch (m)",
                  orientation="horizontal", fraction=0.04, pad=0.12)
+    _grid_margin(ax)
     ax.set_aspect("equal")
     _km_axes(ax)
     ax.set_title("Stretches of water along the grid sides (candidates for the open-sea boundary)", fontsize=10)
     fig.tight_layout()
     if file_name:
-        fig.savefig(file_name, dpi=150)
+        fig.savefig(file_name, dpi=150, bbox_inches="tight")
     if table_file:
         from ..common.tables import write_tables
 

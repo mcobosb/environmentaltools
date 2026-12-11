@@ -79,7 +79,7 @@ def inspect(project):
         print(f"Boundaries: not drawn ({exc})")
         return
     f = project.parent / "grids_boundaries.png"
-    plot_grids(cfg).figure.savefig(f, dpi=150)
+    plot_grids(cfg).figure.savefig(f, dpi=150, bbox_inches="tight")
     print(f"Boundaries: {f} (forced stretches and points)")
 
 
