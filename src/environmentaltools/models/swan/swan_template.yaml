@@ -126,8 +126,9 @@ search_dirs: ["C:/Program Files/Deltares", "C:/SWAN"]
 threads: null                  # OpenMP threads (null → all cores)
 timeout_hours: 3               # per grid and case
 results_dir: outputs/3_run     # results copied back here (one folder per case, done.json when finished)
-run_dir: null                  # local folder where SWAN runs (e.g. C:/SWAN_RUNS/my_project); null → <results_dir>/_run,
-                               # removed when its cases finish (a failed case stays there, to look at it)
+run_dir: null                  # local folder where SWAN runs (e.g. C:/SWAN_RUNS/my_project); temp → the system temporary
+                               # folder of any computer (set it when results_dir is synced: Synology, OneDrive);
+                               # null → <results_dir>/_run. Removed when its cases finish (a failed case stays there)
 keep_run_dir: false            # keep the local run folder of finished cases
 archive_dir: null              # local folder for heavy outputs not copied to results (maps with store: archive)
 

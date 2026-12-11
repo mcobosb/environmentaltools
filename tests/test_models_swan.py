@@ -2,6 +2,8 @@
 
 import json
 
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -488,6 +490,21 @@ def test_command_inspect(project, tmp_path, capsys):
     main(["inspect", str(project.file)])                                   # no boundaries yet: only the grids
     assert "Boundaries: not drawn" in capsys.readouterr().out
     assert (folder / "grids.png").exists() and not (folder / "grids_boundaries.png").exists()
+
+
+def test_run_dir_temp(project, tmp_path):
+    """run_dir: temp → SWAN runs in the system temporary folder (results in a synced folder), the same folder for
+    the project every time, removed when its cases finish; the results are copied to results_dir as usual."""
+    import tempfile
+
+    cfg = swan.load_config(project.file, {"variants": {}, "executable": str(_fake_swan(tmp_path)), "run_dir": "temp",
+                                          "outputs": {"point_quantities": ["XP", "YP", "HSIGN"]}})
+    assert cfg.run_dir.parent == Path(tempfile.gettempdir()) and cfg.run_dir.name.startswith("swan_")
+    assert swan.load_config(project.file, {"run_dir": True}).run_dir == cfg.run_dir
+    assert swan.load_config(project.file).run_dir == swan.load_config(project.file).results_dir / "_run"
+    swan.prepare(cfg, verbose=False)
+    swan.run(cfg, verbose=False)
+    assert (cfg.results_dir / "1" / "done.json").exists() and not cfg.run_dir.exists()
 
 
 def test_active_variants(project, tmp_path):

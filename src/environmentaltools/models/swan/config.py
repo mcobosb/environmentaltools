@@ -204,6 +204,20 @@ class SwanConfig:
         return self.path(self.data["results_dir"])
 
     @property
+    def run_dir(self):
+        """Local folder where SWAN runs: ``run_dir`` of the project file; ``temp`` (or ``true``) → a folder of the
+        system temporary folder, the same for this project every time (named after ``project`` and a fingerprint of
+        ``results_dir``), e.g. when the results are in a synced folder; null → ``results_dir/_run``."""
+        r = self.data["run_dir"]
+        if r is True or (isinstance(r, str) and r.strip().lower() == "temp"):
+            import hashlib
+            import tempfile
+
+            tag = hashlib.sha1(str(self.results_dir).encode()).hexdigest()[:8]
+            return Path(tempfile.gettempdir()) / f"swan_{self.data['project']}_{tag}"
+        return self.path(r) if r else self.results_dir / "_run"
+
+    @property
     def archive_dir(self):
         """Folder for heavy outputs kept only on the computing machine (maps with ``store: archive``)."""
         return self.path(self.data["archive_dir"])

@@ -671,7 +671,9 @@ In block 3 of ``swan.yaml``:
   it);
 - ``timeout_hours``: limit per grid and case;
 - ``run_dir``: the local folder where SWAN runs (by default ``_run`` in
-  ``results_dir``, removed when its cases finish). ``run_dir`` on a local disk and ``results_dir`` on a
+  ``results_dir``, removed when its cases finish); ``temp``: a folder of the
+  system temporary folder, local in any computer (set it when ``results_dir``
+  is synced, as ``work_dir: true`` of BARRIER). ``run_dir`` on a local disk and ``results_dir`` on a
   network or synced folder is the usual set-up: SWAN computes locally and only
   what is useful is copied;
 - ``keep_run_dir: true``: keep the local run folder of finished cases (it is
