@@ -32,13 +32,12 @@ outputs:
 
 
 # --- 2. THE CASES ----------------------------------------------------------------------------------------------------
-# Step 8: the sea states of step 4 (one row per state) × the variants of variants.csv (base and komen1: the
-# whitecapping of Delft3D-WAVE 4.07). Cases: base/oblique and komen1/oblique.
+# Step 8: the sea states of step 4, one case per state: here one state, so one case, oblique. Without variants
+# (variants_file), every state runs with block 1 as it is.
 states:
   file: inputs/states.csv
   id: id
   columns: {Hs: Hs, Tp: Tp, Dir: DirM, Vv: Vv, DirV: DirV}
-variants_file: variants.csv
 
 
 # --- 3. THE RUNS (step 10) -------------------------------------------------------------------------------------------
@@ -50,7 +49,4 @@ threads: 2                     # OpenMP threads of SWAN
 # --- 4. THE ANALYSIS (step 11) ---------------------------------------------------------------------------------------
 extract:
   maps:
-    cases: [oblique]           # the maps of this state in every variant → postprocess/extract/maps/
-compare:
-  reference: base              # komen1 against base → postprocess/compare/
-  maps: {cases: [oblique], quantity: hs}
+    cases: [oblique]           # the maps of this case → postprocess/extract/maps/oblique.png

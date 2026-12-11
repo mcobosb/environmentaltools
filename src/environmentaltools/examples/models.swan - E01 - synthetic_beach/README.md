@@ -3,7 +3,7 @@
 The whole path of the SWAN guide ("SWAN: user guide" in the documentation of environmentaltools), steps 4 to 12,
 on a synthetic coast: a straight beach with parallel depth contours (40 m deep 8 km offshore), one oblique sea state
 (Hs 2 m, Tp 10 s, from 200°, wind 10 m/s) and four output points along a cross-shore profile (20, 10, 5 and 2 m
-deep). Two variants: `base` and `komen1` (the whitecapping of Delft3D-WAVE 4.07).
+deep). One case, `oblique`, with the default settings of the module (those of the template).
 
 What is here is what a user writes; everything else is made by the steps:
 
@@ -11,7 +11,6 @@ What is here is what a user writes; everything else is made by the steps:
 |---|---|---|
 | `make_inputs.py` | 4 | the data, outside the workflow: writes `inputs/` |
 | `swan.yaml` | 5–8 | the project file as it is after editing it (each section says its step) |
-| `variants.csv` | 8 | the variants table |
 
 Steps 1 to 3 of the guide (compile SWAN, install environmentaltools, check them with the idealised beach) are
 done once per computer and are not repeated here. Write the path of your `swan.exe` in `executable` of
@@ -46,8 +45,8 @@ points is printed.
 
 ## Steps 7 and 8. Physics, outputs and cases
 
-Nothing to run: they are sections of `swan.yaml` (physics as the template; points and maps of `inner`) and the
-tables `inputs/states.csv` and `variants.csv`.
+Nothing to run: they are sections of `swan.yaml` (physics as the template; points and maps of `inner`; the sea
+states of `inputs/states.csv`, one case per state).
 **Check:** the ids are unique and the columns of `states: columns` exist in `inputs/states.csv`.
 
 ## Step 9. Prepare the cases
@@ -56,12 +55,11 @@ tables `inputs/states.csv` and `variants.csv`.
 python -m environmentaltools.models.swan prepare swan.yaml
 ```
 
-Writes `cases/` (`_common/`, `base/oblique/`, `komen1/oblique/`, `cases.csv`), `cases/cases_overview.xlsx` and
-`cases/states.png`.
+Writes `cases/` (`_common/`, `oblique/`, `cases.csv`), `cases/cases_overview.xlsx` and `cases/states.png`.
 **Check:** `states.png` shows one state at Tp 10 s, Hs 2 m, coming from 200° with wind from 200°.
-`cases_overview.xlsx`: two cases `created`, `pending`; in the sheet `variants` only `physics.wcap` changes;
-the sheet `grids` has `outer` then `inner`. In `cases/base/oblique/INPUT_1_outer`: `BOUN SEGMENT IJ 0 0 120 0`
-with `PAR 2.00 10.00 200.00`, `WIND 10.00 200.00` and the physics of the template.
+`cases_overview.xlsx`: one case `created`, `pending`; the sheet `grids` has `outer` then `inner`. In
+`cases/oblique/INPUT_1_outer`: `BOUN SEGMENT IJ 0 0 120 0` with `PAR 2.00 10.00 200.00`, `WIND 10.00 200.00` and
+the physics of the template; `INPUT_2_inner` is forced by `outer` (`BOUN NEST`).
 
 ## Step 10. Run the cases
 
@@ -69,11 +67,11 @@ with `PAR 2.00 10.00 200.00`, `WIND 10.00 200.00` and the physics of the templat
 python -m environmentaltools.models.swan run swan.yaml
 ```
 
-Writes `results/<variant>/oblique/` (tables and map of each grid, `PRINT_<grid>`, `done.json`) and
+Writes `results/oblique/` (tables and map of each grid, `PRINT_<grid>`, `done.json`) and
 `results/run_log.csv`.
-**Check:** `OK` for both cases. The nested grid gives the warning `Differences in wave height at the boundary`:
-in `PRINT_inner` the nodes listed are in the row of the coast (`iy = 101`), with waves of a few decimetres, so it is
-harmless (annex D of the guide). The column `result` of `cases_overview.xlsx` is now `done`.
+**Check:** `OK` for the case. The nested grid gives the warning `Differences in wave height at the boundary`:
+in `PRINT_inner` the nodes listed are in the last rows (`iy` 99 to 101), at the coast, where the waves have already
+broken, so it is harmless (annex D of the guide). The column `result` of `cases_overview.xlsx` is now `done`.
 
 ## Step 11. Analyse the results
 
@@ -81,26 +79,20 @@ harmless (annex D of the guide). The column `result` of `cases_overview.xlsx` is
 python -m environmentaltools.models.swan postprocess swan.yaml
 ```
 
-Writes in `postprocess/`: `convergence.xlsx`, `extract/points.xlsx`, `extract/maps/<variant>/oblique.png`,
-`compare/komen1_vs_base.xlsx` and `.png`, and `compare/maps/komen1_vs_base_oblique.png`.
+Writes in `postprocess/`: `convergence.xlsx`, `extract/points.xlsx` and `extract/maps/oblique.png`.
 **Check:** in `convergence.xlsx` every grid `converged` with `errors` 0. In `points.xlsx` and the maps, the waves
 turn towards the coast (the direction gets closer to 180°, the normal to the coast, from P20 to P02) and break in
-shallow water (Hs drops at P02). In `compare/`, the summary first: what `komen1` changes at each point.
+shallow water (Hs drops at P02).
 
 ## Step 12. Change something and run again
 
-Add a row to `variants.csv` (a column for a new key, empty in the other rows):
-
-```
-variant,description,physics.wcap,boundary_spectrum.spreading_value
-base,validated set-up,,
-komen1,as Delft3D-WAVE 4.07,WCAP KOMEN delta=1,
-spread2,wider directional spreading,,2
-```
+Change the wave height of the state in `inputs/states.csv` (e.g. `Hs` 2.0 → 3.0) and run the three steps
+again:
 
 ```bash
 python -m environmentaltools.models.swan all swan.yaml
 ```
 
-**Check:** `prepare` says `1 created, 0 updated, 2 kept`; `run` runs only `spread2/oblique`; `postprocess` writes
-the maps of `spread2` and `compare/spread2_vs_base.*`, and leaves the maps of the other cases `up to date`.
+**Check:** `prepare` says `0 created, 1 updated, 0 kept` (the case is pending again); `run` runs `oblique` again;
+`postprocess` writes the tables and the map again. Running `all` once more without changes does nothing: `prepare`
+says `1 kept`, `run` has nothing pending (`pending: 0`) and `postprocess` says `up to date`.

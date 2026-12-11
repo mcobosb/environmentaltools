@@ -255,8 +255,8 @@ and **4 the analysis**. The next steps fill them for your coast.
 **Steps 4 to 12 done once.** The folder
 ``examples/models.swan - E01 - synthetic_beach/`` of the repository is a
 project that follows them on a synthetic coast (a straight beach with parallel
-depth contours, one sea state, two variants): ``make_inputs.py`` (step 4),
-``swan.yaml`` as it is after steps 5 to 8, ``variants.csv`` and a
+depth contours, one sea state, one case): ``make_inputs.py`` (step 4),
+``swan.yaml`` as it is after steps 5 to 8 and a
 ``README.md`` with the command of each step and what to check in the files it
 writes.
 
