@@ -1,12 +1,11 @@
 # BARRIER project of the synthetic channel (example models.barrier - E01): barrier.yaml as it is after steps 5 to 8 of
 # the guide ("BARRIER: user guide" in the documentation of environmentaltools). Made from the template of
 #   python -m environmentaltools.models.barrier new <folder>
-# keeping only what is set here; every other option takes its default (the template). Commands: README.md.
+# keeping only what is set here; every other option takes its default (the template), e.g. what the steps write
+# goes in outputs/ (1_base, 2_prepare, 3_run, 4_postprocess). Commands: README.md.
 
 
-# --- 1. THE MODEL: the base case -------------------------------------------------------------------------------------
-base_case: base_case            # folder of the base case, written by the step base
-
+# --- 1. THE MODEL: the base case (step base → outputs/1_base) -------------------------------------------------------
 # Step 5: the geometry, from the DEM and the axis of make_inputs.py (step 4): sections every 500 m along the axis,
 # profiles 1 km long on each side (beyond the banks at top_level), tables up to +5 m. Built and checked in step 6.
 geometry:

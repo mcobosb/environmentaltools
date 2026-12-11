@@ -5,7 +5,7 @@
 #   python -m environmentaltools.models.barrier base barrier.yaml          1. THE MODEL: base case from 'geometry',
 #                                                                              'parameters' and 'simulation'
 #   python -m environmentaltools.models.barrier prepare barrier.yaml       2. THE CASES: one folder per case; review
-#                                                                              cases/cases_overview.xlsx
+#                                                                              outputs/2_prepare/cases_overview.xlsx
 #   python -m environmentaltools.models.barrier run barrier.yaml           3. THE RUNS: BARRIER in the cases without result
 #   python -m environmentaltools.models.barrier postprocess barrier.yaml   4. THE ANALYSIS: extract (series at points),
 #                                                                              compare (pairs of runs), observations (the
@@ -18,11 +18,15 @@
 # estuary (DEM, axis, tide, discharge: put the files in inputs/). From Python: project = barrier.load_project("barrier.yaml"), then
 # barrier.prepare_base(project), barrier.prepare(project), barrier.run(project), barrier.postprocess(project).
 # Guide: "BARRIER: user guide" in the documentation of environmentaltools.
+#
+# What you write is here and in inputs/ (and cases.xlsx); what the steps write goes in outputs/, one folder per step
+# in the order of the work: 1_base, 2_prepare, 3_run, 4_postprocess (delete outputs/ and run 'all' to start again).
+# Each folder can go anywhere: base_case and base_report_dir (step base), cases_dir, results_dir, postprocess_dir.
 # =====================================================================================================================
 
 
 # --- 1. THE MODEL: the base case, the starting point of every case ---------------------------------------------------
-base_case: base_case            # folder with BARRIER's config.yaml and the files it names
+base_case: outputs/1_base/base_case   # folder with BARRIER's config.yaml and the files it names (step base)
 geometry:                       # the shape and position of the channel: cross-sections.csv of the base case and the
                                 # position and bed of the sections (null: the base case keeps its own). Three types,
                                 # each with all its options below: (*) required; the rest optional, with their default
@@ -98,10 +102,10 @@ simulation:                     # config.yaml and boundary series of the base ca
   # name: null                  # name of the run; null: the folder of the base case
   config: {}                    # any other option of BARRIER's config.yaml, with its structure, e.g.
                                 # {hydrodynamics: {lateral_storage: true}} (to use the column Sf)
-base_report_dir: base_report    # geometry.png, geometry_report.xlsx, sections.csv, parameters.png, signatures,
-                                # copies of files edited by hand
+base_report_dir: outputs/1_base/report   # geometry.png, geometry_report.xlsx, sections.csv, parameters.png,
+                                # forcings.png, signatures, copies of files edited by hand (step base)
 # The files of the base case belong to these sections: change the sections, not the files (an edited file is written
-# again; a copy is kept in base_report/edited). The parameters are calibrated with the cases (block 2); once a
+# again; a copy is kept in <base_report_dir>/edited). The parameters are calibrated with the cases (block 2); once a
 # calibration is closed, its values go in 'parameters': the base case is then the calibrated model and the cases
 # are changes of it.
 
@@ -131,7 +135,7 @@ cases: {}
 #  year_2010:
 #    config: {run: {start_date: "2010-01-01T00:00:00", end_date: "2010-03-01T00:00:00"}}
 #    files: {tides.csv: inputs/tides_2010.csv, discharge.csv: inputs/discharge_2010.csv}
-cases_dir: cases                # one folder per case: what BARRIER reads (+ variant.json, section_parameters.png)
+cases_dir: outputs/2_prepare    # one folder per case: what BARRIER reads (+ variant.json, section_parameters.png)
 overview_file: null             # base case and cases side by side, to review before running
                                 # (null → <cases_dir>/cases_overview.xlsx)
 
@@ -143,7 +147,7 @@ executable: null                # BARRIER executable, or a list (one per compute
 executables: {}                 # other BARRIER builds by name, for the cases with `executable: <name>` (column
                                 # `executable` of the table), e.g. {centroid: [/mac/barrier, /wsl/barrier]}. Those
                                 # cases ignore BARRIER_EXE; changing a case's build makes prepare and run redo it
-results_dir: results            # one folder per case: NetCDF, log, barrier_console.txt, done.json (+ run_log.csv)
+results_dir: outputs/3_run      # one folder per case: NetCDF, log, barrier_console.txt, done.json (+ run_log.csv)
 work_dir: null                  # true → BARRIER writes in the system temporary folder and its files are moved to
                                 # results_dir at the end. Set it when results_dir is synced (Synology, OneDrive) or
                                 # on /mnt/c from WSL: writing the NetCDF there can corrupt it
@@ -151,7 +155,7 @@ timeout_hours: null             # maximum run time per case
 
 
 # --- 4. THE ANALYSIS: three modes, each with its section (a mode without it is not done) -----------------------------
-postprocess_dir: postprocess    # one folder per mode: extract/, compare/, observations/
+postprocess_dir: outputs/4_postprocess   # one folder per mode: extract/, compare/, observations/
 external: {}                    # other BARRIER outputs (a NetCDF or a results folder), by name, used like a case in
                                 # the three modes, e.g. {old_model: ../old_runs/calibration/}
 legend_notes: {}                # extra lines for the legend sheet of the tables (e.g. the vertical datum)

@@ -17,7 +17,8 @@ are done once per computer and are not repeated here. Write the path of your `ba
 `barrier.yaml` (block 3), or set the environment variable `BARRIER_EXE`, which takes precedence.
 
 Run the commands below from this folder, one after the other, and check what each one writes before going on.
-Every output is ignored by git (`.gitignore`): delete them when you are done.
+What the steps write goes in `outputs/`, one folder per step (`1_base`, `2_prepare`, `3_run`, `4_postprocess`);
+it and `inputs/` are ignored by git (`.gitignore`): delete them when you are done.
 
 ## Step 4. The data
 
@@ -39,8 +40,8 @@ the upstream boundary to the mouth) and `inputs/tide.csv` (dates and level, ever
 python -m environmentaltools.models.barrier base barrier.yaml
 ```
 
-Writes `base_case/` (`cross-sections.csv`, `along_channel_data.csv`, `config.yaml`, `tides.csv`,
-`discharge.csv`) and `base_report/` (`geometry.png`, `geometry_zoom.png`, `geometry_report.xlsx`, `sections.csv`,
+Writes `outputs/1_base/base_case/` (`cross-sections.csv`, `along_channel_data.csv`, `config.yaml`, `tides.csv`,
+`discharge.csv`) and `outputs/1_base/report/` (`geometry.png`, `geometry_zoom.png`, `geometry_report.xlsx`, `sections.csv`,
 `parameters.png`, `forcings.png` and the signatures of each section).
 **Check (step 6):** on the screen, 41 sections every 500 m with the same bed and width. In `geometry.png`, the
 sections in plan from upstream (left) to the mouth (right), a flat bed and width, and the tables (black) on the DEM
@@ -48,7 +49,7 @@ sections in plan from upstream (left) to the mouth (right), a flat bed and width
 stays in the channel. In `geometry_report.xlsx`, no `open_end` nor `crosses_next`, `bed_offset` and `bed_ridge` 0
 and no `area_jump`.
 **Check (step 7):** `parameters.png` (Manning n 0.025, Sf and β 1 along the channel), `forcings.png` (the tide,
-the discharge and the salinities over the whole run, from 1 to 15 January) and `base_case/config.yaml`; no
+the discharge and the salinities over the whole run, from 1 to 15 January) and `outputs/1_base/base_case/config.yaml`; no
 warnings on the screen.
 
 ## Step 8. The cases
@@ -63,8 +64,8 @@ more cases a table (`cases_file: cases.xlsx`) is easier.
 python -m environmentaltools.models.barrier prepare barrier.yaml
 ```
 
-Writes `cases/base_case/` (the files of the base case, `variant.json`, `base_signature.txt`,
-`section_parameters.png`), `cases/cases.csv` and `cases/cases_overview.xlsx`.
+Writes `outputs/2_prepare/base_case/` (the files of the base case, `variant.json`, `base_signature.txt`,
+`section_parameters.png`), `outputs/2_prepare/cases.csv` and `outputs/2_prepare/cases_overview.xlsx`.
 **Check:** `cases_overview.xlsx` has nothing in orange (the case does not change the base case) and `prepare`
 prints no warning of the configuration.
 
@@ -74,9 +75,9 @@ prints no warning of the configuration.
 python -m environmentaltools.models.barrier run barrier.yaml
 ```
 
-Writes `results/base_case/` (the NetCDF output, `barrier_console.txt`, the log of BARRIER and `done.json`) and
-`results/run_log.csv`.
-**Check:** `OK` for the case. The log of BARRIER (`results/base_case/base_case.log`) may say `HIGH CFL` once at
+Writes `outputs/3_run/base_case/` (the NetCDF output, `barrier_console.txt`, the log of BARRIER and `done.json`)
+and `outputs/3_run/run_log.csv`.
+**Check:** `OK` for the case. The log of BARRIER (`outputs/3_run/base_case/base_case.log`) may say `HIGH CFL` once at
 the start, when the tide enters the channel at rest: BARRIER lowers its Courant number for a while and raises it
 again (its own control of the time step).
 
@@ -86,7 +87,7 @@ again (its own control of the time step).
 python -m environmentaltools.models.barrier postprocess barrier.yaml
 ```
 
-Writes `postprocess/extract/base_case/`: `timeseries.xlsx` (sheets `eta`, `S`, `forcings`, `points`, `legend`),
+Writes `outputs/4_postprocess/extract/base_case/`: `timeseries.xlsx` (sheets `eta`, `S`, `forcings`, `points`, `legend`),
 `timeseries_eta.png`, `timeseries_S.png` and `along_channel_S.png`.
 **Check:** the sheet `points` puts each point in the section of its km, on the axis; the sheet `forcings`
 reproduces the series of step 7 (from the first output on: the first one is the water at rest). The tide enters

@@ -461,10 +461,10 @@ def test_cases_table(base_case, tmp_path):
     assert project.case_names == ["ref", "rough", "kh_file", "other"]
     assert project["variants"]["other"]["files"] == {"tides.csv": "inputs/tides_2.csv"}   # relative to barrier.yaml
     barrier.prepare(project, verbose=False)
-    other = tmp_path / "cases" / "other"
+    other = tmp_path / "outputs" / "2_prepare" / "other"
     assert (other / "tides.csv").read_text() == ";t,h\n0,1\n"
     assert barrier.read_config(other)["hydrodynamics"]["courant_number"] == 0.2
-    np.testing.assert_allclose(barrier.read_csv(tmp_path / "cases/kh_file/along_channel_data.csv")["kh"],
+    np.testing.assert_allclose(barrier.read_csv(tmp_path / "outputs/2_prepare/kh_file/along_channel_data.csv")["kh"],
                                10 + np.arange(0, 10001, 1000.0) / 100)
     assert set(barrier.prepare(project, verbose=False)["status"]) == {"kept"}
 
@@ -726,18 +726,18 @@ def test_prepare_geometry_only_when_pending(base_case, tmp_path, capsys):
     cs = barrier.read_csv(base_case / "cross-sections.csv")                 # names of the base config.yaml
     np.testing.assert_allclose(cs.loc[cs["x"] == 0, "A"], 100 * cs.loc[cs["x"] == 0, "eta"])
     for name in ("geometry.png", "geometry_zoom.png", "geometry_report.xlsx", "geometry_signature.json"):
-        assert (tmp_path / "base_report" / name).exists()
+        assert (tmp_path / "outputs" / "1_base" / "report" / name).exists()
 
     assert barrier.prepare_geometry(barrier.load_project(f), verbose=False) is None        # nothing changed
     assert barrier.prepare_geometry(barrier.load_project(f, {"geometry": {"bed": -6}}), verbose=False) is not None
-    sections = barrier.read_csv(tmp_path / "base_report" / "sections.csv")   # the parameters are not the geometry
+    sections = barrier.read_csv(tmp_path / "outputs" / "1_base" / "report" / "sections.csv")   # the parameters are not the geometry
     assert list(sections.columns) == barrier.GEOMETRY_COLUMNS and sections["z"].eq(-6).all()
     with open(base_case / "cross-sections.csv", "a") as fh:                                # edited by hand
         fh.write("10000,-6,9,1,1,1,1,1,-1,1,1\n")
     project = barrier.load_project(f, {"geometry": {"bed": -6}})
     assert barrier.prepare_geometry(project) is not None
     assert "edited by hand" in capsys.readouterr().out
-    assert (tmp_path / "base_report" / "edited" / "cross-sections.csv").read_text().endswith("1,1,1\n")
+    assert (tmp_path / "outputs" / "1_base" / "report" / "edited" / "cross-sections.csv").read_text().endswith("1,1,1\n")
     assert barrier.prepare_geometry(project, force=True, verbose=False) is not None
 
 
@@ -778,9 +778,9 @@ def test_all_builds_the_geometry_first(base_case, tmp_path, monkeypatch):
     f.write_text(yaml.safe_dump({"base_case": str(base_case), "geometry": geo, "executable": str(fake_barrier(tmp_path)),
                                  "cases": {"ref": {}}}))
     main(["all", str(f)])
-    case_cs = barrier.read_csv(tmp_path / "cases" / "ref" / "cross-sections.csv")
+    case_cs = barrier.read_csv(tmp_path / "outputs" / "2_prepare" / "ref" / "cross-sections.csv")
     assert case_cs["B"].max() == 100                                        # the case has the new geometry
-    assert (tmp_path / "results" / "ref" / "done.json").exists()
+    assert (tmp_path / "outputs" / "3_run" / "ref" / "done.json").exists()
 
 
 def test_points_in_any_order():
@@ -814,7 +814,7 @@ def test_geometry_from_files_and_parameters_give_back_a_model(base_case, tmp_pat
     pd.testing.assert_frame_equal(barrier.read_csv(tmp_path / "model" / "cross-sections.csv"),
                                   barrier.read_csv(base_case / "cross-sections.csv"))
     for name in ("geometry.png", "geometry_report.xlsx", "sections.csv", "parameters.png"):
-        assert (tmp_path / "base_report" / name).exists()
+        assert (tmp_path / "outputs" / "1_base" / "report" / name).exists()
 
 
 def test_parameters_change_without_building_the_geometry_again(base_case, tmp_path, capsys):
@@ -1041,14 +1041,14 @@ def test_prepare_simulation_only_when_pending(tmp_path, capsys):
     f = tmp_path / "barrier.yaml"
     f.write_text(yaml.safe_dump({"base_case": "base", "simulation": sim, "cases": {"a": {}}}))
     assert barrier.prepare_simulation(barrier.load_project(f), verbose=False)
-    assert (tmp_path / "base_report" / "forcings.png").exists()            # the boundary series, to check them
+    assert (tmp_path / "outputs" / "1_base" / "report" / "forcings.png").exists()            # the boundary series, to check them
     cfg = barrier.read_config(tmp_path / "base")
     assert cfg["hydrodynamics"]["manning_eta"] is True and cfg["hydrodynamics"]["tvd_limiter"]["enabled"] is True
     assert cfg["transport"]["salinity"]["enabled"] is False
     assert not barrier.prepare_simulation(barrier.load_project(f), verbose=False)          # up to date
-    (tmp_path / "base_report" / "forcings.png").unlink()
+    (tmp_path / "outputs" / "1_base" / "report" / "forcings.png").unlink()
     assert not barrier.prepare_simulation(barrier.load_project(f), verbose=False)          # only the figure again
-    assert (tmp_path / "base_report" / "forcings.png").exists()
+    assert (tmp_path / "outputs" / "1_base" / "report" / "forcings.png").exists()
 
     st = (tmp_path / "inputs" / "tide.csv").stat()                                      # a new tide file
     os.utime(tmp_path / "inputs" / "tide.csv", ns=(st.st_atime_ns, st.st_mtime_ns + 10 ** 9))
@@ -1057,7 +1057,7 @@ def test_prepare_simulation_only_when_pending(tmp_path, capsys):
         fh.write("# my change\n")
     assert barrier.prepare_simulation(barrier.load_project(f))
     assert "edited by hand" in capsys.readouterr().out
-    assert (tmp_path / "base_report" / "edited" / "config.yaml").read_text().endswith("# my change\n")
+    assert (tmp_path / "outputs" / "1_base" / "report" / "edited" / "config.yaml").read_text().endswith("# my change\n")
     assert not (tmp_path / "base" / "config.yaml").read_text().endswith("# my change\n")
 
     off = barrier.load_project(f, {"simulation": {"config": {"hydrodynamics": {"tvd_limiter": {"enabled": False}}}}})
@@ -1109,10 +1109,10 @@ def test_project_from_scratch(tmp_path, monkeypatch):
         "simulation": {"start": "2008-05-01", "end": "2008-05-03", "tide": {"amplitude": 1.0}, "discharge": 50},
         "cases": {"ref": {}}, "extract": {"points": {"Mouth": 0}}}))
     main(["all", str(f)])
-    assert barrier.check_config(barrier.read_config(tmp_path / "cases" / "ref")) == []
-    assert (tmp_path / "results" / "ref" / "done.json").exists()
-    assert (tmp_path / "postprocess" / "extract" / "ref" / "timeseries.xlsx").exists()
-    assert sorted(p.name for p in (tmp_path / "base_report").iterdir() if p.suffix == ".json") == [
+    assert barrier.check_config(barrier.read_config(tmp_path / "outputs" / "2_prepare" / "ref")) == []
+    assert (tmp_path / "outputs" / "3_run" / "ref" / "done.json").exists()
+    assert (tmp_path / "outputs" / "4_postprocess" / "extract" / "ref" / "timeseries.xlsx").exists()
+    assert sorted(p.name for p in (tmp_path / "outputs" / "1_base" / "report").iterdir() if p.suffix == ".json") == [
         "geometry_signature.json", "parameters_signature.json", "simulation_signature.json"]
 
 
@@ -1138,11 +1138,15 @@ def test_new_project_runs_as_it_comes(tmp_path, monkeypatch, capsys):
 
     monkeypatch.setenv("BARRIER_EXE", str(fake_barrier(tmp_path)))
     main(["all", str(f)])
-    assert barrier.check_config(barrier.read_config(folder / "base_case")) == []
+    assert barrier.check_config(barrier.read_config(folder / "outputs" / "1_base" / "base_case")) == []
     for case in project.case_names:
-        assert (folder / "results" / case / "done.json").exists()
-        assert (folder / "postprocess" / "extract" / case / "timeseries.xlsx").exists()
-    assert (folder / "postprocess" / "compare" / "001_manning_x1.1_vs_base_case.xlsx").exists()
+        assert (folder / "outputs" / "3_run" / case / "done.json").exists()
+        assert (folder / "outputs" / "4_postprocess" / "extract" / case / "timeseries.xlsx").exists()
+    assert (folder / "outputs" / "4_postprocess" / "compare" / "001_manning_x1.1_vs_base_case.xlsx").exists()
+    # what the user writes next to barrier.yaml, what the steps write in outputs/, one folder per step in order
+    assert sorted(p.name for p in folder.iterdir()) == ["barrier.yaml", "cases.xlsx", "inputs", "outputs"]
+    assert sorted(p.name for p in (folder / "outputs").iterdir()) == ["1_base", "2_prepare", "3_run", "4_postprocess"]
+    assert sorted(p.name for p in (folder / "outputs" / "1_base").iterdir()) == ["base_case", "report"]
 
 
 def test_cases_table_named_columns(tmp_path):

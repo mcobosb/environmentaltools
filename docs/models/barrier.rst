@@ -93,7 +93,7 @@ The steps at a glance
    * - 7
      - `Step 7. Set the parameters and the simulation`_
      - sections ``parameters`` and ``simulation``; ``base``
-     - ``parameters.png``, ``base_case/config.yaml``, the warnings
+     - ``parameters.png``, ``outputs/1_base/base_case/config.yaml``, the warnings
    * - 8
      - `Step 8. Define the cases`_
      - edit ``cases.xlsx``
@@ -261,14 +261,34 @@ Step 3. Check the installation with the idealised channel
   50 m³/s from upstream and sea water of 36 psu. The table has two cases:
   ``base_case`` (the base case as it is) and ``001_manning_x1.1`` (Manning n of
   every section × 1.1).
-- ``all`` writes the base case (``base_case/``, ``base_report/``), prepares
-  the cases (``cases/``), runs them (``results/``) and analyses them
-  (``postprocess/``: series at three points in ``extract/`` and
-  ``001_manning_x1.1`` against ``base_case`` in ``compare/``). A few seconds.
+- ``all`` runs the four steps (``base``, ``prepare``, ``run``,
+  ``postprocess``): the base case, the cases, their runs and their analysis
+  (series at three points in ``extract/`` and ``001_manning_x1.1`` against
+  ``base_case`` in ``compare/``). A few seconds.
+
+What you write stays next to ``barrier.yaml``; what the steps write goes in
+``outputs/``, one folder per step, in the order of the work:
+
+.. code-block:: text
+
+   barrier_demo/
+     barrier.yaml          you edit it (the four blocks)
+     cases.xlsx            you edit it (the cases)
+     inputs/               your data
+     outputs/              written by the steps: delete it and run 'all' to start again
+       1_base/             step base: base_case/ (what BARRIER reads) and report/ (figures and tables to check)
+       2_prepare/          step prepare: one folder per case and cases_overview.xlsx
+       3_run/              step run: the results of each case
+       4_postprocess/      step postprocess: one folder per mode of the analysis
+
+Each of them can go anywhere, with its key in ``barrier.yaml``: ``base_case``
+and ``base_report_dir`` (step ``base``), ``cases_dir``, ``results_dir`` and
+``postprocess_dir`` (e.g. the results on a large local disk, the rest in a
+synced folder).
 
 :Check: both cases end ``OK`` in the run and ``done`` in the table of the
-   analysis at the end of the screen, and ``postprocess/`` has the figures
-   of ``extract/`` and ``compare/``.
+   analysis at the end of the screen, and ``outputs/4_postprocess/`` has the
+   figures of ``extract/`` and ``compare/``.
 
 The project file ``barrier.yaml`` is the only file you edit from now on.
 Every option is explained in the file itself, in four blocks in the order of
@@ -468,8 +488,8 @@ Step 6. Build the geometry and check it
 ---------------------------------------
 
 :You need: the section ``geometry`` of step 5.
-:You get: ``base_case/cross-sections.csv`` (what BARRIER reads), and in
-   ``base_report/`` the position and bed of the sections ``sections.csv``,
+:You get: ``outputs/1_base/base_case/cross-sections.csv`` (what BARRIER reads), and in
+   ``outputs/1_base/report/`` the position and bed of the sections ``sections.csv``,
    the figures ``geometry.png`` and ``geometry_zoom.png`` and the table
    ``geometry_report.xlsx``.
 
@@ -594,10 +614,10 @@ Step 7. Set the parameters and the simulation
 
 :You need: the geometry of step 6, the period to simulate and the boundary
    data of step 4.
-:You get: ``base_case/along_channel_data.csv`` (geometry and parameters, in
-   the order BARRIER reads them), ``base_case/config.yaml`` (BARRIER's
-   configuration) and the boundary series ``base_case/tides.csv`` and
-   ``base_case/discharge.csv``.
+:You get: ``outputs/1_base/base_case/along_channel_data.csv`` (geometry and parameters, in
+   the order BARRIER reads them), ``outputs/1_base/base_case/config.yaml`` (BARRIER's
+   configuration) and the boundary series ``outputs/1_base/base_case/tides.csv`` and
+   ``outputs/1_base/base_case/discharge.csv``.
 
 **The parameters.** The section ``parameters`` holds the calibration of the
 model on that geometry (:func:`prepare_parameters`), each parameter with its
@@ -631,7 +651,7 @@ closed, its values go in ``parameters``: the base case is then the calibrated
 model and the cases are changes of it. Changing a parameter rewrites
 ``along_channel_data.csv`` only: the geometry is not built again.
 
-:Check: ``base_report/parameters.png`` (each parameter along the channel).
+:Check: ``outputs/1_base/report/parameters.png`` (each parameter along the channel).
 
 **The simulation.** In ``barrier.yaml``, the section ``simulation`` (the
 arguments of :func:`new_base_case`):
@@ -680,14 +700,15 @@ has entered only 25 km after them.
 :func:`write_tributaries` and name the file in
 ``simulation.config: {hydrodynamics: {forcing: {tributaries_file: tributaries.csv}}}``.
 
-:Check: ``base_report/forcings.png`` (the level at the mouth, the
+:Check: ``outputs/1_base/report/forcings.png`` (the level at the mouth, the
    discharge and the salinity of the sea and of the river as BARRIER will read
    them, over the period of the run, with 5 % shaded on each side to see that
    the series cover it), the warnings on the screen (a series that does not
-   cover the run, a missing geometry file) and ``base_case/config.yaml``. Every file of the
+   cover the run, a missing geometry file) and
+   ``outputs/1_base/base_case/config.yaml``. Every file of the
    base case belongs to a section of ``barrier.yaml``: change the section, not
    the file (an edited file is written again; a copy is kept in
-   ``base_report/edited``).
+   ``outputs/1_base/report/edited``).
 
 
 Step 8. Define the cases
@@ -788,15 +809,15 @@ Step 9. Prepare the cases and review them
 -----------------------------------------
 
 :You need: ``cases.xlsx`` of step 8.
-:You get: one folder per case in ``cases/`` (what BARRIER reads) and
-   ``cases/cases_overview.xlsx``.
+:You get: one folder per case in ``outputs/2_prepare/`` (what BARRIER reads) and
+   ``outputs/2_prepare/cases_overview.xlsx``.
 
 .. code-block:: bash
 
    python -m environmentaltools.models.barrier prepare my_estuary/barrier.yaml
 
 The step ``prepare`` (:func:`prepare`) copies the base case into
-``cases/<case>/`` and applies the changes of its row; the run takes the name of
+``outputs/2_prepare/<case>/`` and applies the changes of its row; the run takes the name of
 the case (``run.name`` of its ``config.yaml``), so its output is
 ``<case>_barrier_sim_….nc`` and its log ``<case>.log`` (a column
 ``config.run.name`` gives another one). Each folder also gets
@@ -804,18 +825,19 @@ the case (``run.name`` of its ``config.yaml``), so its output is
 is out of date) and ``section_parameters.png`` (n, Kh, Sf and β of the case
 against the base case).
 
-The base case (``base_case/``) never changes with the cases: it is the
+The base case (``outputs/1_base/base_case/``) never changes with the cases: it is the
 starting point, and each case is a copy with the changes of its row. An option
 that only a case adds (e.g. a ``config.*`` column) is therefore only in that
-case's ``cases/<case>/config.yaml``, not in ``base_case/config.yaml``.
+case's ``outputs/2_prepare/<case>/config.yaml``, not in
+``outputs/1_base/base_case/config.yaml``.
 
-:Check: **before running**, ``cases/cases_overview.xlsx``: every value of
+:Check: **before running**, ``outputs/2_prepare/cases_overview.xlsx``: every value of
    ``config.yaml`` and every input file, base case and cases side by side, in
    orange what differs from the base case; the sheet ``section_parameters``
    gives the minimum, mean and maximum of n, Kh, Sf and β of each case. Check
    also the warnings of the screen: ``prepare`` warns about settings known to
    give a wrong result without an error (:func:`check_config`). To see a case
-   as BARRIER will read it, open its ``cases/<case>/config.yaml`` and
+   as BARRIER will read it, open its ``outputs/2_prepare/<case>/config.yaml`` and
    ``along_channel_data.csv``.
 
 :func:`create_case` creates one case folder from a base case, outside a
@@ -826,8 +848,8 @@ Step 10. Run the cases
 ----------------------
 
 :You need: the cases of step 9 and BARRIER (step 2).
-:You get: ``results/<case>/``: the NetCDF output, ``barrier_console.txt``
-   (the screen output) and ``done.json``; ``results/run_log.csv``.
+:You get: ``outputs/3_run/<case>/``: the NetCDF output, ``barrier_console.txt``
+   (the screen output) and ``done.json``; ``outputs/3_run/run_log.csv``.
 
 .. code-block:: bash
 
@@ -847,12 +869,12 @@ In block 3 of ``barrier.yaml``:
   ``{maccormack: [...], conservative: [...]}``, chosen per case with the
   column ``executable``; those cases ignore ``BARRIER_EXE``;
 - ``work_dir: true``: BARRIER writes in the local temporary folder and the
-  files are moved to ``results/`` at the end. Set it when the project is in a
+  files are moved to ``outputs/3_run/`` at the end. Set it when the project is in a
   synced folder (Synology, OneDrive) or on ``/mnt/c`` from WSL;
 - ``timeout_hours``: maximum run time per case.
 
 :Check: ``[1/2] base_case: OK (0.04 min)`` on the screen for every case. A
-   failed case: open ``results/<case>/barrier_console.txt`` first, then
+   failed case: open ``outputs/3_run/<case>/barrier_console.txt`` first, then
    `Annex D. Common problems`_; ``run`` goes on with the next case. The
    outputs are described in `Annex B. The outputs`_.
 
@@ -863,10 +885,10 @@ Step 11. Analyse the results
 ----------------------------
 
 :You need: the results of step 10.
-:You get: ``postprocess/<mode>/``: one folder per mode of block 4.
+:You get: ``outputs/4_postprocess/<mode>/``: one folder per mode of block 4.
 
 Block 4 has three modes, each with its section in ``barrier.yaml`` (a mode
-without its section is not done) and its folder in ``postprocess/``:
+without its section is not done) and its folder in ``outputs/4_postprocess/``:
 
 - ``extract``: any variable at any point → ``extract/<case>/``;
 - ``compare``: pairs of runs → ``compare/<a>_vs_<b>.xlsx`` and ``.png``;
@@ -974,7 +996,7 @@ of block 4, with two files prepared in step 4:
 (``postprocess`` without a mode also does it, after the other two.) Each
 station takes the section of each output closest to its ``x, y`` (or to its
 ``km``), and the model is interpolated to the instants of the observations.
-It writes in ``postprocess/observations/``:
+It writes in ``outputs/4_postprocess/observations/``:
 
 - ``observations.xlsx``: sheet ``summary`` with the main metrics of each station
   and the cases side by side (and their mean over the stations), one sheet per
@@ -1009,8 +1031,8 @@ at any point, ready for any other analysis::
     barrier.plot_point_series(series["eta"], "level (m)", file_name="eta.png")
     barrier.plot_along_channel(ds, "S", file_name="salinity.png")
     barrier.plot_comparison(outputs["reference"], outputs["rough"], stations_km=[0, 5, 10])
-    barrier.plot_section_parameters({"base": barrier.read_csv("base_case/along_channel_data.csv"),
-                                     "rough": barrier.read_csv("cases/rough/along_channel_data.csv")})
+    barrier.plot_section_parameters({"base": barrier.read_csv("outputs/1_base/base_case/along_channel_data.csv"),
+                                     "rough": barrier.read_csv("outputs/2_prepare/rough/along_channel_data.csv")})
 
 Any other analysis works on the ``xarray.Dataset`` directly, e.g. the salt
 intrusion length as the largest ``km`` where the tidal-mean salinity exceeds
@@ -1134,7 +1156,7 @@ does: `Annex G. Every option of config.yaml`_):
 Annex B. The outputs
 --------------------
 
-In ``results/<case>/``:
+In ``outputs/3_run/<case>/``:
 
 - ``<name>_barrier_sim_<date>_CS<sections>_T<days>d_dt<s>_BC<types>_<options>.nc``:
   the NetCDF output (``SAL``, ``TVD``, ``DRY``, ``CFL<courant×100>`` in the name
@@ -1278,7 +1300,7 @@ Annex D. Common problems
 
 **"BARRIER wrote no valid output (return code 0)".** BARRIER ends with "Run
 successfully end" and code 0 even when it could not read its configuration.
-Open ``results/<case>/barrier_console.txt``. Typical causes:
+Open ``outputs/3_run/<case>/barrier_console.txt``. Typical causes:
 
 - ``YAML parsing error: invalid node; first invalid key: "forcing"``: the
   section ``hydrodynamics.forcing`` must exist, even without tributaries
