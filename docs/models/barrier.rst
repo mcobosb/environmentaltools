@@ -392,6 +392,10 @@ the levels.
 :func:`write_tributaries`); the points where you want series, e.g. the gauges
 (a table with a name and the ``km`` to the mouth, step 11).
 
+In the synthetic example (end of step 3), this step is ``make_inputs.py``: it
+writes in ``inputs/`` the DEM, the axis and the tide of a synthetic estuary, as
+your own scripts would write those of your channel.
+
 :Check: each input meets its checklist. The DEM and the axis are checked
    again, in practice, by the report of step 6.
 

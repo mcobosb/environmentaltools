@@ -342,6 +342,10 @@ dissimilarity algorithm
 **The output points.** A csv with ``name, x, y`` in the coordinates of the
 grids: buoys, gauges, the points where you need the series.
 
+In the synthetic example (end of step 3), this step is ``make_inputs.py``: it
+writes in ``inputs/`` the bathymetry, the sea states and the points of a
+synthetic beach, as your own scripts would write those of your site.
+
 :Check: each input meets its checklist. The grids, the bathymetry and the
    points are checked again, in practice, by the figure and the table of
    step 6.
