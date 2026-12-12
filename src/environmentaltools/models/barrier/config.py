@@ -30,6 +30,7 @@ from pathlib import Path
 import yaml
 
 from ..swan.config import deep_merge
+from .inputs import EXACT
 
 #: Defaults of a BARRIER project file.
 DEFAULTS = {
@@ -135,7 +136,7 @@ def read_cases_table(file_name, sheet_name=None):
                     if not (f.parent / value).exists():
                         raise FileNotFoundError(f"{f.name}, column '{col}': {f.parent / value} does not exist "
                                                 "(paths are relative to the cases table)")
-                    pts = pd.read_csv(f.parent / value, float_precision="round_trip")
+                    pts = pd.read_csv(f.parent / value, **EXACT)
                     value = pts.iloc[:, :2].to_numpy(dtype=float).tolist()
                 if isinstance(value, list):
                     set_nested(case, keys + ["points"], value)
@@ -162,7 +163,7 @@ def read_cases_table(file_name, sheet_name=None):
             if len(keys) != 3:
                 raise ValueError(f"{f.name}: column '{col}' must be along_channel.<column>.<option>")
             if keys[2] == "file":
-                pts = pd.read_csv(f.parent / str(value), float_precision="round_trip")
+                pts = pd.read_csv(f.parent / str(value), **EXACT)
                 keys, value = keys[:2] + ["points"], pts.iloc[:, :2].to_numpy(dtype=float).tolist()
             set_nested(case, keys, value)
             return True

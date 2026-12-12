@@ -138,7 +138,7 @@ def extract_points(ds, points, variables=("eta", "S")):
     if (points["km"].isna() & points["section"].isna()).any():
         raise ValueError("extract_points: every point needs 'km' or 'section'")
     by_km = points["section"].isna()
-    section = points["section"].to_numpy(dtype=float)
+    section = points["section"].to_numpy(dtype=float, copy=True)   # pandas 3: read-only otherwise
     section[by_km.to_numpy()] = nearest_sections(ds, points.loc[by_km, "km"].to_numpy(dtype=float))
     if ((section < 0) | (section >= ds.sizes["x"])).any():
         raise ValueError(f"extract_points: sections go from 0 to {ds.sizes['x'] - 1}")

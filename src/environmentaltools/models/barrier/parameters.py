@@ -24,7 +24,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from .inputs import read_csv, set_section_parameter, write_csv
+from .inputs import EXACT, read_csv, set_section_parameter, write_csv
 
 #: Columns of ``along_channel_data.csv`` that are parameters (the rest are the geometry).
 PARAMETER_COLUMNS = ["nmann", "beta", "Sf", "kh"]
@@ -56,7 +56,7 @@ def read_profile(file_name):
         sep = ";" if ";" in first else "," if "," in first else r"\s+"
         field = pd.Series(first.split(sep if sep != r"\s+" else None)[:1])
         header = None if pd.to_numeric(field, errors="coerce").notna().all() else 0
-        df = pd.read_csv(f, sep=sep, header=header, float_precision="round_trip")
+        df = pd.read_csv(f, sep=sep, header=header, **EXACT)
     if df.shape[1] < 2:
         raise ValueError(f"{f.name}: needs two columns (position, value)")
     return df.iloc[:, :2].apply(pd.to_numeric).to_numpy(dtype=float).tolist()

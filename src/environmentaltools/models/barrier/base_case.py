@@ -16,7 +16,7 @@ import pandas as pd
 import yaml
 
 from .config import check_config, input_files, read_config
-from .inputs import write_series
+from .inputs import EXACT, write_series
 
 #: Salinity series written by :func:`new_base_case` when the boundary salinity is a series (mouth, river).
 SALINITY_FILES = ("mouth_salinity.csv", "river_salinity.csv")
@@ -199,7 +199,7 @@ def read_series(file_name):
         field = re.split(sep, first)[0].strip()
         is_value = pd.notna(pd.to_numeric(field, errors="coerce")) or pd.notna(pd.to_datetime(field, errors="coerce"))
         df = pd.read_csv(f, sep=sep, header=None if is_value else 0,   # header: not a time
-                         float_precision="round_trip")                 # every digit, as written
+                         **EXACT)                                      # every digit, as written
     if df.shape[1] < 2:
         raise ValueError(f"{f.name}: needs two columns (time, value)")
     t = pd.to_numeric(df.iloc[:, 0], errors="coerce")

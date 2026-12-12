@@ -14,14 +14,17 @@ import pandas as pd
 CROSS_SECTION_COLUMNS = ["x", "z", "eta", "B", "A", "P", "Rh", "sigma", "xl", "xr", "beta"]
 #: Direction expected for each variable when the depth grows: +1 increasing, -1 decreasing.
 MONOTONIC = {"B": 1, "A": 1, "P": 1, "xl": -1, "xr": 1}
+#: Options of ``pd.read_csv`` that read every number exactly. pandas 3 already does by default (and deprecates
+#: ``float_precision``); before it, the fast parser returned the neighbouring double for some values.
+EXACT = {} if int(pd.__version__.split(".")[0]) >= 3 else {"float_precision": "round_trip"}
 
 
 def read_csv(file_name):
     """Read a BARRIER CSV table (header line starting with ``;``).
 
-    Numbers are read exactly (``float_precision="round_trip"``): pandas' default fast parser
-    returns the neighbouring double for some values, so a table read and written back with
-    :func:`write_csv` changed in the last digit even in the columns that were not touched.
+    Numbers are read exactly (:data:`EXACT`): before pandas 3 the default fast parser returned the
+    neighbouring double for some values, so a table read and written back with :func:`write_csv`
+    changed in the last digit even in the columns that were not touched.
 
     Args:
         file_name (str | Path): CSV file.
@@ -29,7 +32,7 @@ def read_csv(file_name):
     Returns:
         pd.DataFrame: Table with clean column names.
     """
-    df = pd.read_csv(file_name, low_memory=False, float_precision="round_trip")
+    df = pd.read_csv(file_name, low_memory=False, **EXACT)
     df.columns = [str(c).strip(" ;#") for c in df.columns]
     return df
 
