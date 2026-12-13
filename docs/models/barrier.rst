@@ -159,10 +159,36 @@ Step 1. Compile BARRIER
 -----------------------
 
 :You need: conda (e.g. `Miniforge <https://github.com/conda-forge/miniforge>`_)
-   and git. Nothing else: the compiler, CMake, ``netcdf``, ``yaml-cpp`` and
-   OpenMP come in a conda environment of their own, the same on macOS and
-   Linux/WSL, without administrator rights and without touching the system.
+   and git; on Windows, WSL first (below). Nothing else: the compiler, CMake,
+   ``netcdf``, ``yaml-cpp`` and OpenMP come in a conda environment of their
+   own, the same on macOS and Linux/WSL, without administrator rights and
+   without touching the system.
 :You get: the executable ``build/barrier``.
+
+**On Windows, everything goes in WSL** (Linux inside Windows). BARRIER is
+compiled there as a Linux program, which the Python of Windows cannot launch,
+so Python and every command of this guide run in WSL too. Once per computer:
+
+1. Install WSL: in a PowerShell opened as administrator, ``wsl --install``
+   (it installs Ubuntu). Restart, open *Ubuntu* from the Start menu and create
+   your Linux user.
+2. Install Miniforge inside Ubuntu (WSL does not see a conda installed in
+   Windows)::
+
+       wget https://github.com/conda-forge/miniforge/releases/latest/download/Miniforge3-Linux-x86_64.sh
+       bash Miniforge3-Linux-x86_64.sh -b
+       ~/miniforge3/bin/conda init bash
+       exec bash
+
+3. Work in your Linux home (``~/``), not in the Windows disk (``/mnt/c/...``):
+   compiling there is much slower, and a model writing its results in a
+   synced folder (OneDrive, Synology) can leave them unreadable (see
+   `Annex D. Common problems`_). To copy a folder from Windows:
+   ``cp -r /mnt/c/Users/<you>/Downloads/<folder> ~/``. To see the figures and
+   tables from Windows, ``explorer.exe .`` opens the current folder in the
+   Windows Explorer.
+
+From here on, the commands are the same as on Linux, in the Ubuntu terminal.
 
 Create the build environment, once per computer::
 
@@ -181,6 +207,9 @@ Then clone and compile, with the environment active::
     conda deactivate
     # the executable is build/barrier
 
+- **If you have the code in a folder** (e.g. from a zip) instead of the
+  repository, skip ``git clone`` and ``cd`` into that folder (on WSL, a copy
+  in your Linux home); the rest is the same.
 - **On macOS, ``RelWithDebInfo``.** BARRIER's default build type
   (``ReleaseFast``, also ``Release``) passes options of the Linux linker
   (``-Wl,--gc-sections``, ``-Wl,--strip-all``) and fails on macOS with
@@ -225,12 +254,21 @@ the BARRIER module needs only the base dependencies::
     conda activate environmentaltools
     pip install -e /path/to/environmentaltools        # a clone of the repository
 
+If you have the package as a file (``environmentaltools-<version>-py3-none-any.whl``)
+instead of the repository, the last line is
+``pip install /path/to/environmentaltools-<version>-py3-none-any.whl``.
+
 Then tell it where BARRIER is. The module looks for it
 (:func:`barrier_executable`) in this order:
 
-1. the environment variable ``BARRIER_EXE``
-   (``export BARRIER_EXE=/path/to/Barrier/build/barrier``, e.g. in your
-   ``~/.zshrc``);
+1. the environment variable ``BARRIER_EXE``, best saved in the environment,
+   once::
+
+       conda env config vars set BARRIER_EXE=/path/to/Barrier/build/barrier
+       conda activate environmentaltools              # again, to load it
+
+   (or ``export BARRIER_EXE=...`` in your ``~/.zshrc`` on macOS, ``~/.bashrc``
+   on Linux/WSL);
 2. ``executable`` in the project file: a path, or a list of paths, one per
    computer (the first that exists is used), e.g.
    ``executable: [/Users/me/Barrier/build-mac/barrier, /home/me/Barrier/build/barrier]``;
