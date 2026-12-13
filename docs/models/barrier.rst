@@ -233,7 +233,10 @@ macOS and vice versa (see `Annex D. Common problems`_, *Exec format error*).
 
 Checked on macOS (Apple silicon) on 2026-12-09: a new environment, the
 repository cloned from GitHub, ``RelWithDebInfo``: compiled in 8 s, with
-OpenMP, and the project of step 3 runs.
+OpenMP, and the project of step 3 runs. Checked on WSL (Ubuntu, Windows) on
+2026-12-13: the code in a folder, compiled with OpenMP and the libraries of
+the conda environment; environmentaltools from a ``.whl`` file, and the
+project of step 3 and the synthetic example (steps 4 to 12) run.
 
 :Check: ``build/barrier`` runs: with no arguments it prints its banner, the
    error ``No configuration file detected`` and its usage (``barrier
