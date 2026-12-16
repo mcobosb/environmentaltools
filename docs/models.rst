@@ -179,7 +179,8 @@ runs an idealised channel as it comes), in four blocks:
    channel, ``prismatic_geometry``, or the files of a geometry built
    elsewhere, ``geometry_from_files``), ``parameters`` (the calibration on
    that geometry: Manning n, Kh, Sf, β, ``apply_parameters``) and
-   ``simulation`` (``new_base_case``: period, tide, discharge, salinity), or
+   ``simulation`` (``new_base_case``: period, the condition of each end, the
+   level or the discharge, and salinity), or
    brought from an existing model.
 2. **The cases**: the base case with changes, in an Excel table
    (``cases_file``): one row per case and one column per change, named

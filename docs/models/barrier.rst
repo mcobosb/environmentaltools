@@ -392,6 +392,10 @@ depend on each site and belong to the project, not to the workflow.
 - smooth bends: the sections are normal to the axis smoothed with
   ``axis_smooth`` (step 5), and they must not cross each other in bends.
 
+**The boundary conditions.** One series at each end of the channel, the level
+or the discharge (which one, in step 7): usually the level at the mouth and the
+river discharge upstream, as below.
+
 **The level at the mouth** (downstream boundary). A csv of two columns: time
 (dates, or seconds since the start of the run) and level (m), read with
 :func:`read_series`. Checklist:
@@ -420,6 +424,11 @@ workflow (step 7).
 **The river discharge** (upstream boundary). A csv of two columns: time and
 discharge (m³/s), covering the whole run; or a constant. Sources: gauging
 stations, dam releases.
+
+**The other condition of each end**, only where it is the one you have: the
+discharge at the mouth (a gate, a lock or a pumping station; 0 if it is
+closed) or a measured level upstream (a level gauge where the tide still
+arrives and there is no dam). Same format: time and value.
 
 **The salinity at the boundaries** (psu): the sea at the mouth and the river
 water upstream, each one a value or a csv of two columns (time and psu, like
@@ -661,8 +670,9 @@ Step 7. Set the parameters and the simulation
    data of step 4.
 :You get: ``outputs/1_base/base_case/along_channel_data.csv`` (geometry and parameters, in
    the order BARRIER reads them), ``outputs/1_base/base_case/config.yaml`` (BARRIER's
-   configuration) and the boundary series ``outputs/1_base/base_case/tides.csv`` and
-   ``outputs/1_base/base_case/discharge.csv``.
+   configuration) and the boundary series, one at each end (usually
+   ``outputs/1_base/base_case/tides.csv`` and
+   ``outputs/1_base/base_case/discharge.csv``).
 
 **The parameters.** The section ``parameters`` holds the calibration of the
 model on that geometry (:func:`prepare_parameters`), each parameter with its
@@ -706,13 +716,65 @@ arguments of :func:`new_base_case`):
    simulation:
      start: 2008-07-01             # spin-up included (see below)
      end: 2008-11-30
-     tide: inputs/tide.csv         # csv (date or seconds, level); a number; or {amplitude: 1.0, period_hours: 12.42}
-     discharge: inputs/discharge.csv   # csv (date or seconds, m3/s) or a number
+     tide: inputs/tide.csv         # the mouth: csv (date or seconds, level); a number; or {amplitude: 1.0, period_hours: 12.42}
+     discharge: inputs/discharge.csv   # upstream: csv (date or seconds, m3/s) or a number
      salinity: inputs/mouth_salinity.csv   # sea at the mouth (psu): a number or a csv; null: no salinity (faster,
                                            # to calibrate the levels)
      river_salinity: 0.6           # river water upstream (psu): a number or a csv (default 0)
      config:                       # any other option of BARRIER's config.yaml
        hydrodynamics: {lateral_storage: true}   # use the column Sf
+
+**The boundary conditions.** Each end takes one condition, the level or the
+discharge, never both and never none (``base`` stops and says so). The key
+you write chooses it:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 14 16 22 48
+
+   * - End
+     - Condition
+     - Key
+     - When
+   * - Mouth
+     - Level
+     - ``tide``
+     - The sea: a tide gauge, a harmonic prediction or a synthetic tide. The
+       usual one.
+   * - Mouth
+     - Discharge
+     - ``mouth_discharge``
+     - A gate, a lock or a pumping station with a known discharge (m³/s,
+       positive towards the sea); ``0``: a closed mouth.
+   * - Upstream
+     - Discharge
+     - ``discharge``
+     - A dam or a weir, or a gauging station where the tide does not reach.
+       The usual one; ``0``: a closed end.
+   * - Upstream
+     - Level
+     - ``upstream_level``
+     - A level gauge where the tide still arrives and there is no dam.
+
+With a discharge upstream, that end is a wall for the tide: the wave arrives
+and is reflected, and the river crosses the wall (with ``0``, nothing crosses
+it). That is right at a dam or a weir, or where the tide no longer arrives. If
+the tide still reaches the end of your channel and there is no dam there, the
+wave would be reflected where in reality it goes on: extend the channel
+upstream until the tide does not reach, or give the measured level there.
+With a level, there is no wall: the water enters or leaves as the flow
+decides, and the tide goes on upstream. The level must be in the vertical
+datum of the geometry, as the tide.
+
+Each value is a csv, a number or, for a level, a synthetic tide, as ``tide``.
+These four are the only conditions that work in BARRIER. BARRIER also reads
+the types ``free`` and ``reflective``: ``free`` imposes nothing (with a tide at
+the other end the water enters or leaves without control) and ``reflective``
+is a discharge of 0; :func:`check_config` reports them, also when a case sets
+them through ``config`` (see `Annex G. Every option of config.yaml`_).
+``mouth_discharge`` and ``upstream_level`` need BARRIER from the commit
+``6703828`` (December 2026) on; older builds do something else without a
+warning (see `Annex D. Common problems`_).
 
 .. code-block:: bash
 
@@ -727,7 +789,7 @@ and ``river_salinity.csv``, with ``value`` of the boundary set to their mean). T
 
 - ``initial_conditions`` (water at rest at 0 m) and ``forcing``;
 - the TVD limiter enabled and wetting and drying;
-- the level at the mouth and the discharge upstream;
+- the condition of each end (its type and its series);
 - with ``salinity``: sea water entering at the mouth, fresh water upstream,
   ``dispersion_kh`` of 100 m²/s where ``along_channel_data.csv`` has no
   ``kh``, and the density depending on the salinity (``beta: 0.00076`` 1/psu,
@@ -745,9 +807,9 @@ has entered only 25 km after them.
 :func:`write_tributaries` and name the file in
 ``simulation.config: {hydrodynamics: {forcing: {tributaries_file: tributaries.csv}}}``.
 
-:Check: ``outputs/1_base/report/forcings.png`` (the level at the mouth, the
-   discharge and the salinity of the sea and of the river as BARRIER will read
-   them, over the period of the run, with 5 % shaded on each side to see that
+:Check: ``outputs/1_base/report/forcings.png`` (the condition of each end,
+   named in each panel, and the salinity of the sea and of the river as BARRIER
+   will read them, over the period of the run, with 5 % shaded on each side to see that
    the series cover it), the warnings on the screen (a series that does not
    cover the run, a missing geometry file) and
    ``outputs/1_base/base_case/config.yaml``. Every file of the
@@ -970,8 +1032,9 @@ processed as they are.
 
 - ``timeseries.xlsx``: one sheet per variable (one column per point, named
   ``"<name> (km <km of the section used>)"``), the sheet ``points`` (section
-  used and its UTM position), ``forcings`` (discharge upstream and level at the
-  mouth, read from the output) and a ``legend``;
+  used and its UTM position), ``forcings`` (discharge and level at both ends,
+  read from the output: at each end the imposed one equals its series) and a
+  ``legend``;
 - ``timeseries_<variable>.png``: raw series and tidal mean at each point;
 - ``along_channel_<variable>.png``: the variable in every section against
   time, with contour lines (the tidal-mean window leaves the first and last
@@ -1151,13 +1214,16 @@ results). :func:`input_files` lists the files named by a ``config.yaml``.
        (m above the bed): ``x, z, eta, B, A, P, Rh, sigma, xl, xr, beta``.
        Checked and corrected with :func:`check_cross_sections` and
        :func:`fix_cross_sections`.
-   * - Level at the mouth, e.g. ``tides.csv``
+   * - Condition at the mouth: the level (``tides.csv``) or the discharge
+       (``mouth_discharge.csv``)
        (``hydrodynamics.boundary_conditions.downstream.file``)
      - ``seconds since run.start_date, level (m)``, same vertical datum as
-       ``z``. Written from a dated series with :func:`write_series`.
-   * - Discharge upstream, e.g. ``discharge.csv``
+       ``z``, or ``seconds, Q (m³/s)``. Written from a dated series with
+       :func:`write_series`.
+   * - Condition upstream: the discharge (``discharge.csv``) or the level
+       (``upstream_level.csv``)
        (``hydrodynamics.boundary_conditions.upstream.file``)
-     - ``seconds, Q (m³/s)``; :func:`write_series`.
+     - ``seconds, Q (m³/s)`` or ``seconds, level (m)``; :func:`write_series`.
    * - Tributaries (``hydrodynamics.forcing.tributaries_file``)
      - Number of hydrographs, then for each one its UTM position and
        ``seconds, Q`` rows. It enters at the closest section.
@@ -1188,8 +1254,8 @@ does: `Annex G. Every option of config.yaml`_):
   from a previous output).
 - ``geometry``: the two geometry files.
 - ``hydrodynamics``: ``initial_conditions.type`` (``calm``: level 0 and Q = 0),
-  ``boundary_conditions`` (upstream ``discharge`` / ``reflective`` / ``free`` /
-  ``elevation``; downstream ``elevation`` / ``reflective`` / ``free``),
+  ``boundary_conditions`` (``discharge`` or ``elevation`` at each end, the only
+  types that work: Annex G),
   ``forcing``, ``courant_number``, ``tvd_limiter``, ``dry_bed``,
   ``manning_eta``, ``lateral_storage``…
 - ``transport``: ``salinity`` (``enabled``, ``dispersion_kh``, ``beta``,
@@ -1369,6 +1435,22 @@ builds read the name and ignore the file without a warning, and use ``value``
 (the mean of the series when the workflow writes it). Use a newer build, or a
 constant.
 
+**"…boundary_conditions.<end>.type is free / reflective / missing / not a
+type of BARRIER"** (a warning of ``prepare`` or ``base``), or water entering or
+leaving an end without control: the type of that end is not ``discharge`` nor
+``elevation``. BARRIER takes a missing or unknown type (a typo, ``level``) as
+``free``, which imposes nothing, and from the commit ``e5166cb`` on it says so
+on the screen too. Choose the condition of each end in ``simulation`` (step 7)
+and do not set the type through ``config``.
+
+**A level upstream or a discharge at the mouth gives nonsense** (water that
+appears or vanishes at the upstream end, a mouth that dries and empties the
+estuary, or a mouth that ignores its discharge): the BARRIER build is older
+than the commit ``6703828``. Before it, a level upstream took its discharge
+from Manning with the bed slope instead of the flow, and a discharge at the
+mouth was read as ``free`` without a warning (a ``reflective`` one dried the
+mouth). Use a newer build.
+
 **The salt does not change the flow**: ``transport.salinity.beta`` is 0,
 BARRIER's default (the salt is a passive tracer). :func:`new_base_case` sets
 0.00076 1/psu.
@@ -1513,7 +1595,9 @@ Annex G. Every option of config.yaml
 
 Every key BARRIER reads from its ``config.yaml``, as in BARRIER ``d8d37a2``
 (branch ``fix/config-options``, December 2026, which contains every earlier
-branch), taken from ``src/yaml_reader.cpp`` and the code that uses each key.
+branch), taken from ``src/yaml_reader.cpp`` and the code that uses each key;
+the hydrodynamic boundary conditions as in ``e5166cb`` (branch
+``fix/upstream-elevation``, on top of it), where they were corrected.
 The keys of salinity and hydrodynamics were also checked with runs (an
 idealised channel and the Guadalquivir 2008 base case); those of temperature
 only in the code. The workflow writes the usual ones
@@ -1610,16 +1694,24 @@ value or ``null`` is no file.
        run blows up (BARRIER warns). ``elevation`` runs, not validated
    * - ``boundary_conditions.upstream.type``
      - ``free``
-     - ``free``, ``reflective``, ``elevation`` (level) or ``discharge``
-     - The workflow: ``discharge``
+     - ``discharge`` (the series of ``file``, m³/s) or ``elevation`` (the
+       level of ``file``, m; the discharge is what the flow gives)
+     - The only two that work (``elevation`` from ``02f8532``). The workflow
+       writes the one of ``simulation`` (step 7). ``free`` (also a missing or
+       unknown type) imposes nothing; ``reflective`` is a discharge of 0: use
+       ``discharge``
    * - ``boundary_conditions.downstream.type``
      - ``free``
-     - ``free``, ``reflective`` or ``elevation``
-     - The workflow: ``elevation``
-   * - ``boundary_conditions.*.file``, ``.value``
-     - —, 0
-     - The series (s since ``start_date``, value) or a constant
-     -
+     - ``elevation`` (the level of ``file``: the tide) or ``discharge`` (the
+       series of ``file``, m³/s; the level is what the flow gives)
+     - The only two that work (``discharge`` from ``6703828``; before, read as
+       ``free``). ``free`` imposes nothing; ``reflective`` is the constant
+       discharge ``value`` (before ``6703828``, with 0, it dried the mouth):
+       use ``discharge``
+   * - ``boundary_conditions.*.file``
+     - —
+     - The series (s since ``start_date``, value)
+     - ``value`` is read only by ``reflective``
    * - ``forcing.tributaries_file``
      - —
      - Tributaries (:func:`write_tributaries`); also ``lateral_inflows``
