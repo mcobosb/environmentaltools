@@ -1167,7 +1167,7 @@ def test_simulation_level_upstream_and_discharge_at_the_mouth(tmp_path):
     """The section 'simulation' takes the other condition at each end: upstream_level (a file) and mouth_discharge."""
     pd.Series([0.2, 0.4], index=pd.to_datetime(["2020-01-01", "2020-01-03"])).to_csv(tmp_path / "level.csv")
     project = barrier.load_project({
-        "base_case": str(tmp_path / "base"), "cases": {"a": {}},
+        "base_case": str(tmp_path / "base"), "base_report_dir": str(tmp_path / "report"), "cases": {"a": {}},
         "geometry": {"type": "prismatic", "length": 10000, "dx": 1000, "bottom_width": 100, "bed": -5,
                      "top_level": 3},
         "simulation": {"start": "2020-01-01", "end": "2020-01-03", "mouth_discharge": 5,
