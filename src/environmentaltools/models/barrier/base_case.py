@@ -20,6 +20,15 @@ from .inputs import EXACT, write_series
 
 #: Salinity series written by :func:`new_base_case` when the boundary salinity is a series (mouth, river).
 SALINITY_FILES = ("mouth_salinity.csv", "river_salinity.csv")
+#: The boundary conditions of a base case, one at each end: {argument of :func:`new_base_case`: (end, type in
+#: BARRIER, series file, its column names)}. Only these work in BARRIER: ``free`` imposes nothing and ``reflective``
+#: is a discharge of 0 (see :func:`~environmentaltools.models.barrier.check_config`).
+BOUNDARIES = {
+    "tide": ("downstream", "elevation", "tides.csv", ("time_seconds", "level_m")),
+    "mouth_discharge": ("downstream", "discharge", "mouth_discharge.csv", ("time_seconds", "discharge_m3s")),
+    "discharge": ("upstream", "discharge", "discharge.csv", ("time_seconds", "discharge_m3s")),
+    "upstream_level": ("upstream", "elevation", "upstream_level.csv", ("time_seconds", "level_m")),
+}
 #: Commented ``config.yaml`` written by :func:`new_base_case`.
 CONFIG_TEMPLATE = Path(__file__).with_name("config_template.yaml")
 #: Output variables of a new base case (salinity ``S`` is added when it is simulated). The bank coordinates give
@@ -54,12 +63,12 @@ def harmonic_tide(start, end, amplitude, period_hours=12.42, mean=0.0, phase_deg
 
 
 def _series(value, start, end, tide=False):
-    """A boundary series from a Series, a constant or (tide) the arguments of :func:`harmonic_tide`."""
+    """A boundary series from a Series, a constant or (a level, ``tide``) the arguments of :func:`harmonic_tide`."""
     if isinstance(value, pd.Series):
         return value
     if isinstance(value, dict):
         if not tide:
-            raise ValueError("The discharge is a Series or a number")
+            raise ValueError("A discharge is a Series or a number")
         return harmonic_tide(start, end, **value)
     return pd.Series(float(value), index=pd.DatetimeIndex([pd.Timestamp(start), pd.Timestamp(end)]))
 
@@ -72,16 +81,53 @@ def _covers(series, start, end):
     return s.index.min() <= 0 and s.index.max() >= (end - start).total_seconds()
 
 
-def new_base_case(case_dir, start, end, tide, discharge, salinity=36.0, river_salinity=0.0, kh=100.0,
+def boundary_choice(values, where=""):
+    """The boundary condition given at each end: ``{"upstream": argument, "downstream": argument}``.
+
+    Each end takes one condition, the level or the discharge (:data:`BOUNDARIES`): at the mouth ``tide`` or
+    ``mouth_discharge``, at the upstream boundary ``discharge`` or ``upstream_level``.
+
+    Args:
+        values (dict): Arguments of :func:`new_base_case`, or the ``simulation`` section; ``None`` is not given.
+        where (str): Prefix of the error messages (e.g. ``"simulation: "``).
+
+    Raises:
+        ValueError: If an end has no condition or two.
+    """
+    chosen = {}
+    for end, place in (("downstream", "the mouth"), ("upstream", "the upstream boundary")):
+        given = [k for k, (e, *_) in BOUNDARIES.items() if e == end and values.get(k) is not None]
+        options = " or ".join(k for k, (e, *_) in BOUNDARIES.items() if e == end)
+        if len(given) != 1:
+            raise ValueError(f"{where}{place} takes one condition, {options}; "
+                             + (f"given {' and '.join(given)}" if given else "none given"))
+        chosen[end] = given[0]
+    return chosen
+
+
+def new_base_case(case_dir, start, end, tide=None, discharge=None, salinity=36.0, river_salinity=0.0, kh=100.0,
                   timestep=3600, courant_number=0.3, output_variables=None, name=None, config=None, overwrite=False,
-                  verbose=True):
+                  verbose=True, upstream_level=None, mouth_discharge=None):
     """Write a base case of BARRIER: a commented ``config.yaml`` with safe settings and the boundary series.
 
     The ``config.yaml`` (from ``config_template.yaml``) has what BARRIER needs to run and does not check: the
-    sections ``initial_conditions`` (calm) and ``forcing``, the TVD limiter enabled, wetting and drying, the water
-    level at the mouth (``tides.csv``) and the discharge at the upstream boundary (``discharge.csv``) and, with
-    ``salinity``, sea water at the mouth and fresh water upstream. The geometry files are not written (see
-    :func:`~environmentaltools.models.barrier.build_geometry`); their names are the usual ones.
+    sections ``initial_conditions`` (calm) and ``forcing``, the TVD limiter enabled, wetting and drying, one boundary
+    condition at each end and, with ``salinity``, sea water at the mouth and fresh water upstream. The geometry files
+    are not written (see :func:`~environmentaltools.models.barrier.build_geometry`); their names are the usual ones.
+
+    Each end takes one condition (:func:`boundary_choice`), the level or the discharge:
+
+    - At the mouth, ``tide`` (the level: the sea; ``tides.csv``) or ``mouth_discharge`` (a gate, a pumping station;
+      0: a closed mouth; ``mouth_discharge.csv``).
+    - At the upstream boundary, ``discharge`` (``discharge.csv``) or ``upstream_level`` (a measured level;
+      ``upstream_level.csv``). With the discharge, the upstream boundary is a wall for the tide, which the river
+      crosses (0: nothing crosses it): right at a dam or a weir, or where the tide does not reach. If the tide still
+      reaches there and there is no dam, the wave is reflected where it would not be: extend the channel upstream or
+      give the level. With the level, the water enters or leaves as the flow decides and the tide goes on.
+
+    ``upstream_level`` and ``mouth_discharge`` need BARRIER from the commit ``6703828`` (December 2026) on: before
+    it, BARRIER took the discharge of a level upstream from Manning (the water was not conserved) and read a
+    discharge at the mouth as ``free``, without a warning. ``tide`` and ``discharge`` work with every build.
 
     BARRIER starts with the water at rest at 0 m and, with salinity, fresh everywhere: leave a spin-up period
     before the period of analysis (days for the tide, weeks or more for the salt).
@@ -89,10 +135,11 @@ def new_base_case(case_dir, start, end, tide, discharge, salinity=36.0, river_sa
     Args:
         case_dir (str | Path): Case folder (created if needed; it may already hold the geometry).
         start, end (str | datetime): Period of the run.
-        tide (pd.Series | float | dict): Water level at the mouth (m, same datum as the geometry): a series by date
-            or by seconds since ``start``, a constant, or the arguments of :func:`harmonic_tide` (e.g.
+        tide (pd.Series | float | dict | None): Water level at the mouth (m, same datum as the geometry): a series
+            by date or by seconds since ``start``, a constant, or the arguments of :func:`harmonic_tide` (e.g.
             ``{"amplitude": 1.0}``).
-        discharge (pd.Series | float): River discharge at the upstream boundary (m³/s): a series or a constant.
+        discharge (pd.Series | float | None): River discharge at the upstream boundary (m³/s): a series or a
+            constant.
         salinity (float | pd.Series | None): Salinity of the sea at the mouth (psu): a constant or a series (written
             as ``mouth_salinity.csv``); ``None``: no salinity (faster, e.g. to calibrate levels).
         river_salinity (float | pd.Series): Salinity of the river water at the upstream boundary (psu): a constant
@@ -110,10 +157,20 @@ def new_base_case(case_dir, start, end, tide, discharge, salinity=36.0, river_sa
             ``{"hydrodynamics": {"lateral_storage": True}}``). The file is then written without the comments of the
             template (``config_template.yaml`` keeps them).
         overwrite (bool): Replace an existing ``config.yaml`` and series.
+        upstream_level (pd.Series | float | dict | None): Water level at the upstream boundary (m), instead of
+            ``discharge``: as ``tide``.
+        mouth_discharge (pd.Series | float | None): Discharge at the mouth (m³/s, positive out to the sea), instead
+            of ``tide``.
 
     Returns:
         Path: The case folder.
+
+    Raises:
+        ValueError: If an end has no boundary condition or two.
     """
+    values = {"tide": tide, "discharge": discharge, "upstream_level": upstream_level,
+              "mouth_discharge": mouth_discharge}
+    chosen = boundary_choice(values)
     case_dir = Path(case_dir)
     if (case_dir / "config.yaml").exists() and not overwrite:
         raise FileExistsError(f"{case_dir / 'config.yaml'} exists (overwrite=True to replace it)")
@@ -134,7 +191,9 @@ def new_base_case(case_dir, start, end, tide, discharge, salinity=36.0, river_sa
     text = Template(CONFIG_TEMPLATE.read_text(encoding="utf-8")).substitute(
         name=name or case_dir.name, start_date=f"{start:%Y-%m-%dT%H:%M:%S}", end_date=f"{end:%Y-%m-%dT%H:%M:%S}",
         timestep=f"{timestep:g}", output_variables="[" + ", ".join(variables) + "]",
-        discharge_file="discharge.csv", tide_file="tides.csv", courant_number=f"{courant_number:g}",
+        **{f"{e}_{k}": v for e, arg in chosen.items()
+           for k, v in (("type", BOUNDARIES[arg][1]), ("file", BOUNDARIES[arg][2]))},
+        courant_number=f"{courant_number:g}",
         salinity_enabled="true" if salinity is not None else "false", kh=f"{kh:g}",
         **{k: repr(v) for k, (v, _, _) in salt.items()},
         **{f"{k}_file": f or "''" for k, (_, f, _) in salt.items()})
@@ -154,15 +213,15 @@ def new_base_case(case_dir, start, end, tide, discharge, salinity=36.0, river_sa
 
     case_dir.mkdir(parents=True, exist_ok=True)
     (case_dir / "config.yaml").write_text(text, encoding="utf-8")
-    series_files = [(_series(tide, start, end, tide=True), "tides.csv", ("time_seconds", "level_m")),
-                    (_series(discharge, start, end), "discharge.csv", ("time_seconds", "discharge_m3s"))]
+    series_files = [(_series(values[arg], start, end, tide=BOUNDARIES[arg][1] == "elevation"), *BOUNDARIES[arg][2:])
+                    for arg in (chosen["downstream"], chosen["upstream"])]
     series_files += [(series, f, ("time_seconds", "salinity_psu")) for _, f, series in salt.values() if f]
     for series, file_name, names in series_files:
         if not _covers(series, start, end):
             print(f"Warning: {file_name} does not cover the whole run ({start} to {end})")
         write_series(series, case_dir / file_name, start=start, names=names)
     written = [f for _, f, _ in series_files]
-    for old in SALINITY_FILES:                         # a series that is now a constant
+    for old in [f for _, _, f, _ in BOUNDARIES.values()] + list(SALINITY_FILES):   # a condition no longer used
         if old not in written:
             (case_dir / old).unlink(missing_ok=True)
 
@@ -212,12 +271,10 @@ def read_series(file_name):
 
 
 #: Keys of the ``simulation`` section of a project file (arguments of :func:`new_base_case`).
-SIMULATION_KEYS = {"start", "end", "tide", "discharge", "salinity", "river_salinity", "kh", "timestep",
-                   "courant_number", "output_variables", "name", "config"}
+SIMULATION_KEYS = {"start", "end", "tide", "discharge", "upstream_level", "mouth_discharge", "salinity",
+                   "river_salinity", "kh", "timestep", "courant_number", "output_variables", "name", "config"}
 #: Keys of the ``simulation`` section that can be a series file (relative to the project file).
-SERIES_KEYS = ("tide", "discharge", "salinity", "river_salinity")
-#: Files written by the ``simulation`` section in the base case (and the salinity series, when given as series).
-SIMULATION_FILES = ("config.yaml", "tides.csv", "discharge.csv")
+SERIES_KEYS = ("tide", "discharge", "upstream_level", "mouth_discharge", "salinity", "river_salinity")
 
 
 def simulation_settings(project):
@@ -227,15 +284,17 @@ def simulation_settings(project):
         tuple[dict, dict]: The arguments and ``{key: Path}`` of the series files.
 
     Raises:
-        ValueError: If a key is unknown or ``start``, ``end``, ``tide`` or ``discharge`` is missing.
+        ValueError: If a key is unknown, ``start`` or ``end`` is missing, or an end has no boundary condition or two
+            (:func:`boundary_choice`).
     """
     cfg = dict(project["simulation"] or {})
     unknown = set(cfg) - SIMULATION_KEYS
     if unknown:
         raise ValueError(f"simulation: unknown keys {sorted(unknown)}; use {sorted(SIMULATION_KEYS)}")
-    missing = {"start", "end", "tide", "discharge"} - set(cfg)
+    missing = {"start", "end"} - set(cfg)
     if missing:
         raise ValueError(f"simulation: missing {sorted(missing)}")
+    boundary_choice(cfg, "simulation: ")
     files = {}
     for k in SERIES_KEYS:
         if isinstance(cfg.get(k), str):
@@ -292,8 +351,9 @@ def prepare_simulation(project, force=False, verbose=True):
     kwargs, files = simulation_settings(project)
     base, report = project.base_case, project.path(project["base_report_dir"])
     settings = _simulation_signature_settings(project)
-    outputs = list(SIMULATION_FILES) + [f for k, f in zip(("salinity", "river_salinity"), SALINITY_FILES)
-                                        if isinstance(kwargs.get(k), pd.Series) and kwargs.get("salinity") is not None]
+    outputs = ["config.yaml"] + [BOUNDARIES[arg][2] for arg in boundary_choice(kwargs).values()]
+    outputs += [f for k, f in zip(("salinity", "river_salinity"), SALINITY_FILES)
+                if isinstance(kwargs.get(k), pd.Series) and kwargs.get("salinity") is not None]
     why = "forced" if force else pending(report / "simulation_signature.json", settings, files, base, outputs,
                                          report)
     if why is None:

@@ -37,7 +37,8 @@ def base_case(tmp_path):
            "geometry": {"along_channel_file": "along_channel_data.csv",
                         "cross_sections_file": "cross-sections.csv"},
            "hydrodynamics": {"courant_number": 0.3,
-                             "boundary_conditions": {"downstream": {"type": 2, "file": "tides.csv"}},
+                             "boundary_conditions": {"upstream": {"type": 3, "file": "discharge.csv"},
+                                                     "downstream": {"type": 2, "file": "tides.csv"}},
                              "forcing": {"tributaries_file": None}}}
     (case / "config.yaml").write_text(yaml.safe_dump(cfg))
     return case
@@ -123,6 +124,7 @@ def test_create_case(base_case, tmp_path):
     np.testing.assert_allclose(barrier.read_csv(new / "along_channel_data.csv")["nmann"], 0.02)
     assert barrier.read_csv(base_case / "along_channel_data.csv")["nmann"].iloc[0] == 0.03
     assert set(barrier.input_files(new)) == {"geometry.along_channel_file", "geometry.cross_sections_file",
+                                             "hydrodynamics.boundary_conditions.upstream.file",
                                              "hydrodynamics.boundary_conditions.downstream.file"}
     with pytest.raises(FileExistsError):
         barrier.create_case(tmp_path / "new", base_case)
@@ -154,7 +156,7 @@ def test_project_prepare(base_case, tmp_path):
 def test_prepare_warns_without_tvd_limiter(base_case, tmp_path, capsys):
     """Without the TVD limiter BARRIER does not change the interior of the channel: prepare warns, also quietly."""
     assert barrier.check_config(barrier.read_config(base_case))                 # the fixture has no tvd_limiter
-    assert barrier.check_config({"hydrodynamics": {"tvd_limiter": {"enabled": True}}}) == []
+    assert barrier.check_config({"hydrodynamics": {"tvd_limiter": {"enabled": True}, "boundary_conditions": BCS}}) == []
     tvd = {"config": {"hydrodynamics": {"tvd_limiter": {"enabled": True}}}}
     off = {"config": {"hydrodynamics": {"tvd_limiter": {"enabled": False}}}}
     project = barrier.load_project({"base_case": str(base_case), "cases_dir": str(tmp_path / "cases"),
@@ -164,10 +166,37 @@ def test_prepare_warns_without_tvd_limiter(base_case, tmp_path, capsys):
     assert len(warnings) == 1 and "tvd_limiter" in warnings[0] and warnings[0].endswith("(cases: base, off)")
 
 
+#: Boundary conditions of a config.yaml that check_config accepts.
+BCS = {"upstream": {"type": "discharge"}, "downstream": {"type": "elevation"}}
+
+
+def test_check_config_boundary_types():
+    """Only discharge and elevation work at each end: check_config says what BARRIER does with the rest (free,
+    reflective, an unknown or a missing type), also given as numbers."""
+    def problems(up, down):
+        bcs = {end: ({} if kind is None else {"type": kind}) for end, kind in (("upstream", up), ("downstream", down))}
+        return barrier.check_config({"hydrodynamics": {"tvd_limiter": {"enabled": True}, "boundary_conditions": bcs}})
+
+    for up in ("discharge", "elevation", 2, 3):
+        for down in ("elevation", "discharge", 2, 3):
+            assert problems(up, down) == []
+    (msg,) = problems("free", "elevation")
+    assert msg.startswith("hydrodynamics.boundary_conditions.upstream.type is free") and "imposes nothing" in msg
+    (msg,) = problems("discharge", "reflective")
+    assert "downstream.type is reflective" in msg and "series of 0" in msg
+    (msg,) = problems("discharge", "level")
+    assert "downstream.type level is not a type of BARRIER" in msg and "taken as free" in msg
+    (msg,) = problems(None, "elevation")
+    assert "upstream.type is missing" in msg
+    assert len(problems(0, 1)) == 2
+    assert "is missing" in barrier.check_config({"hydrodynamics": {"tvd_limiter": {"enabled": True}}})[0]
+
+
 def test_check_config_courant_above_the_limiter():
     """A courant_number above the maximum of the TVD limiter is lowered by BARRIER: check_config says so."""
     def cfg(courant, method="minmod", enabled=True):
-        return {"hydrodynamics": {"courant_number": courant, "tvd_limiter": {"enabled": enabled, "method": method}}}
+        return {"hydrodynamics": {"courant_number": courant, "tvd_limiter": {"enabled": enabled, "method": method},
+                                  "boundary_conditions": BCS}}
 
     assert barrier.check_config(cfg(0.6)) == []
     assert barrier.check_config(cfg(0.4, "roe")) == []
@@ -218,9 +247,11 @@ def test_read_output_and_points(tmp_path):
 def test_boundary_forcings():
     ds = fake_output()
     f = barrier.boundary_forcings(ds)
-    assert list(f.columns) == ["Q_upstream", "eta_mouth"]
+    assert list(f.columns) == ["Q_upstream", "eta_upstream", "Q_mouth", "eta_mouth"]
     np.testing.assert_allclose(f["Q_upstream"], ds["Q"].isel(x=0).values)    # upstream boundary: section 0
-    np.testing.assert_allclose(f["eta_mouth"], ds["eta"].isel(x=-1).values)   # mouth: last section
+    np.testing.assert_allclose(f["eta_upstream"], ds["eta"].isel(x=0).values)
+    np.testing.assert_allclose(f["Q_mouth"], ds["Q"].isel(x=-1).values)       # mouth: last section
+    np.testing.assert_allclose(f["eta_mouth"], ds["eta"].isel(x=-1).values)
     assert f.index[1] == pd.Timestamp("2008-05-01 01:00")
 
 
@@ -351,7 +382,7 @@ def test_workflow_prepare_run_postprocess(base_case, tmp_path, monkeypatch):
     assert not (tmp_path / "post" / "compare" / "ref_vs_ref.xlsx").exists()   # not the reference with itself
     series = pd.read_excel(tmp_path / "post" / "extract" / "rough" / "timeseries.xlsx", sheet_name=None)
     assert {"eta", "S", "forcings", "points", "legend"} <= set(series)
-    assert list(series["forcings"].columns) == ["date", "Q_upstream", "eta_mouth"]
+    assert list(series["forcings"].columns) == ["date", "Q_upstream", "eta_upstream", "Q_mouth", "eta_mouth"]
     assert list(series["S"].columns) == ["date", "Mouth (km 0)", "Up (km 9)"]
     overview = pd.read_excel(project.overview_file, sheet_name=None)
     stats = overview["section_parameters"].set_index(["parameter", "statistic"])
@@ -937,6 +968,36 @@ def test_new_base_case_options(tmp_path, capsys):
         barrier.new_base_case(tmp_path / "d", "2020-01-01", "2020-01-03", tide=0, discharge={"amplitude": 1})
 
 
+def test_new_base_case_boundary_conditions(tmp_path):
+    """One condition at each end, the level or the discharge: the key given decides the type in config.yaml and the
+    file; a condition no longer used loses its file; none or two at an end is an error."""
+    case = tmp_path / "c"
+    barrier.prismatic_geometry(10000, dx=1000, bottom_width=100, bed=-5, top_level=3, out_dir=case, verbose=False)
+    barrier.new_base_case(case, "2020-01-01", "2020-01-03", mouth_discharge=0, upstream_level={"amplitude": 0.5})
+    cfg = barrier.read_config(case)
+    bcs = cfg["hydrodynamics"]["boundary_conditions"]
+    assert bcs["upstream"] == {"type": "elevation", "file": "upstream_level.csv"}
+    assert bcs["downstream"] == {"type": "discharge", "file": "mouth_discharge.csv"}
+    assert barrier.check_config(cfg) == [] and all(f.exists() for f in barrier.input_files(case, cfg).values())
+    assert barrier.read_csv(case / "upstream_level.csv").iloc[:, 1].max() == pytest.approx(0.5, abs=1e-3)
+    assert barrier.read_csv(case / "mouth_discharge.csv").iloc[:, 1].eq(0).all()
+    assert not (case / "tides.csv").exists() and not (case / "discharge.csv").exists()
+    fig = barrier.plot_boundaries(case)
+    assert [ax.get_ylabel() for ax in fig.axes[:2]] == ["discharge at the mouth (m³/s)", "level upstream (m)"]
+    barrier.new_base_case(case, "2020-01-01", "2020-01-03", tide=0, discharge=10, overwrite=True)
+    assert sorted(p.name for p in case.glob("*.csv") if p.name not in ("along_channel_data.csv", "cross-sections.csv")
+                  ) == ["discharge.csv", "tides.csv"]
+    with pytest.raises(ValueError, match="the mouth takes one condition, tide or mouth_discharge; given tide and "
+                                         "mouth_discharge"):
+        barrier.new_base_case(case, "2020-01-01", "2020-01-03", tide=0, mouth_discharge=0, discharge=1, overwrite=True)
+    with pytest.raises(ValueError, match="the upstream boundary takes one condition, discharge or upstream_level; "
+                                         "none given"):
+        barrier.new_base_case(case, "2020-01-01", "2020-01-03", tide=0, overwrite=True)
+    with pytest.raises(ValueError, match="A discharge is a Series or a number"):
+        barrier.new_base_case(case, "2020-01-01", "2020-01-03", mouth_discharge={"amplitude": 1}, discharge=1,
+                              overwrite=True)
+
+
 def test_boundary_salinity_constant_or_series(tmp_path):
     """Sea and river salinity: a number (any BARRIER) or a series written next to the tide (value = its mean); a
     series that becomes a number removes its file."""
@@ -1094,6 +1155,28 @@ def test_simulation_section_errors(tmp_path):
                                     "simulation": {"end": "2020-01-02", "tide": 0, "discharge": 1}})
     with pytest.raises(ValueError, match="missing \\['start'\\]"):
         barrier.prepare_base(project)
+    project = barrier.load_project({"base_case": str(tmp_path / "b"), "cases": {"a": {}},
+                                    "simulation": {"start": "2020-01-01", "end": "2020-01-02", "tide": 0,
+                                                   "discharge": 1, "upstream_level": 0}})
+    with pytest.raises(ValueError, match="simulation: the upstream boundary takes one condition, discharge or "
+                                         "upstream_level; given discharge and upstream_level"):
+        barrier.prepare_base(project)
+
+
+def test_simulation_level_upstream_and_discharge_at_the_mouth(tmp_path):
+    """The section 'simulation' takes the other condition at each end: upstream_level (a file) and mouth_discharge."""
+    pd.Series([0.2, 0.4], index=pd.to_datetime(["2020-01-01", "2020-01-03"])).to_csv(tmp_path / "level.csv")
+    project = barrier.load_project({
+        "base_case": str(tmp_path / "base"), "cases": {"a": {}},
+        "geometry": {"type": "prismatic", "length": 10000, "dx": 1000, "bottom_width": 100, "bed": -5,
+                     "top_level": 3},
+        "simulation": {"start": "2020-01-01", "end": "2020-01-03", "mouth_discharge": 5,
+                       "upstream_level": str(tmp_path / "level.csv")}})
+    barrier.prepare_base(project, verbose=False)
+    cfg = barrier.read_config(tmp_path / "base")
+    assert {e: b["type"] for e, b in cfg["hydrodynamics"]["boundary_conditions"].items()} == {
+        "upstream": "elevation", "downstream": "discharge"}
+    assert barrier.read_csv(tmp_path / "base" / "upstream_level.csv").iloc[-1].tolist() == [2 * 86400, 0.4]
 
 
 def test_project_from_scratch(tmp_path, monkeypatch):

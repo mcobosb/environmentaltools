@@ -83,12 +83,21 @@ simulation:                     # config.yaml and boundary series of the base ca
                                 # of new_base_case. (*) required; the rest optional, with their default
   start: 2020-01-01             # (*) start of the run (spin-up included: days for the tide, weeks or months for salt)
   end: 2020-01-15               # (*) end of the run
-  tide: {amplitude: 1.0}        # (*) level at the mouth (m, datum of the geometry): a csv (date or seconds since start,
-                                #     level), a number, or a synthetic tide {amplitude, period_hours: 12.42, mean: 0,
-                                #     phase_deg: 0, step_minutes: 10}. Better with dates: seconds from another day
-                                #     shift the series (a BARRIER file next to its config.yaml counts from its start)
-  discharge: 50                 # (*) river discharge at the upstream boundary (m3/s): a csv (date or seconds, value) or
-                                #     a number
+  # (*) BOUNDARY CONDITIONS: one at each end, the level or the discharge (a csv of date or seconds since start and
+  #     value, or a number). Better with dates: seconds from another day shift the series (a BARRIER file next to its
+  #     config.yaml counts from its start). At the mouth, tide or mouth_discharge:
+  tide: {amplitude: 1.0}        # level at the mouth, the sea (m, datum of the geometry); also a synthetic tide
+                                # {amplitude, period_hours: 12.42, mean: 0, phase_deg: 0, step_minutes: 10}
+  # mouth_discharge: 0          # discharge at the mouth (m3/s, positive to the sea): a gate or a pumping station;
+                                # 0: a closed mouth (a lock)
+  # At the upstream boundary, discharge or upstream_level:
+  discharge: 50                 # river discharge (m3/s); 0: a closed end. For the tide this end is then a wall that
+                                # the river crosses: right at a dam or a weir, or where the tide does not reach; if
+                                # the tide still reaches there and there is no dam, extend the channel or give the level
+  # upstream_level: null        # a measured level (m, datum of the geometry; also a synthetic tide): the water enters
+                                # or leaves as the flow decides and the tide goes on upstream
+                                # upstream_level and mouth_discharge need BARRIER from the commit 6703828 (Dec 2026)
+                                # on: older builds take Q from Manning or read the mouth as free, without a warning
   salinity: 36                  # sea salinity at the mouth (psu): a number or a csv (date or seconds, psu); null: no
                                 # salinity (faster, e.g. to calibrate the levels) (default 36)
   river_salinity: 0             # salinity of the river water at the upstream boundary (psu): a number or a csv
@@ -172,8 +181,8 @@ extract:                        # ANY VARIABLE AT ANY POINT → extract/<case>/:
   # points_columns: {name: name, km: km, section: section}   # column names in the points file
   variables: [eta, S]           # variables of the series (any (time, x) variable of the output, e.g. A for the area or
                                 # W for the width between banks)
-  forcings: true                # sheet 'forcings' in timeseries.xlsx: discharge at the upstream boundary and level
-                                # at the mouth, read from the output (they equal the imposed series)
+  forcings: true                # sheet 'forcings' in timeseries.xlsx: discharge and level at the upstream boundary
+                                # and at the mouth, read from the output (the imposed one equals its series)
   window_hours: 25              # tidal mean (moving mean) of series and maps; null → raw output
   along_channel: {variable: S, levels: [1, 5, 10, 20]}   # variable in every section against time, contour lines
   # figures: true               # false: no figures (with more than 40 points, no figure of the series anyway)

@@ -236,8 +236,9 @@ def plot_section_parameters(along, columns=("nmann", "kh", "Sf", "beta"), labels
 
 def plot_boundaries(case_dir, file_name=None):
     """The boundary conditions of a case as BARRIER will read them, over the period of the run (and 5 % of it on each
-    side, shaded, to see that the series cover it): the level at the mouth, the discharge at the upstream boundary
-    and, with salinity, the salinity of the sea and of the river (a series, or its constant ``value``).
+    side, shaded, to see that the series cover it): the condition at the mouth and at the upstream boundary (a level
+    or a discharge, as the case imposes) and, with salinity, the salinity of the sea and of the river (a series, or
+    its constant ``value``).
 
     Args:
         case_dir (str | Path): Case folder (``config.yaml`` and the files it names).
@@ -268,8 +269,15 @@ def plot_boundaries(case_dir, file_name=None):
         return None
 
     hyd = (cfg.get("hydrodynamics") or {}).get("boundary_conditions") or {}
-    panels = [("level at the mouth (m)", {"mouth": series(hyd.get("downstream"))}),
-              ("discharge upstream (m³/s)", {"upstream": series(hyd.get("upstream"))})]
+
+    def label(end, place):
+        kind = (hyd.get(end) or {}).get("type")
+        kind = {2: "elevation", 3: "discharge"}.get(kind, kind)
+        what = {"elevation": "level", "discharge": "discharge"}.get(kind, f"{kind} (not a level nor a discharge)")
+        return f"{what} {place}" + {"elevation": " (m)", "discharge": " (m³/s)"}.get(kind, "")
+
+    panels = [(label("downstream", "at the mouth"), {"mouth": series(hyd.get("downstream"))}),
+              (label("upstream", "upstream"), {"upstream": series(hyd.get("upstream"))})]
     sal = (cfg.get("transport") or {}).get("salinity") or {}
     if sal.get("enabled"):
         bcs = sal.get("boundary_conditions") or {}

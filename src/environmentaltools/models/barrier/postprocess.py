@@ -224,10 +224,13 @@ def extract_output(ds, label, out_dir, points=None, settings=None, legend_notes=
     if s.get("forcings", True):
         tables["forcings"] = boundary_forcings(ds)
         forcing_legend = {
-            "forcings": "Boundary forcings at each output time, read from the output (equal to the imposed "
-                        "series; the first time is the initial state)",
+            "forcings": "Discharge and level at the two boundaries at each output time, read from the output: the "
+                        "one imposed at each end equals its series, the other one is what the flow gives (the "
+                        "first time is the initial state)",
             "Q_upstream": f"Discharge at the upstream boundary, section 0 (m³/s; km {float(ds['km'].values[0]):g} "
                           "to the mouth)",
+            "eta_upstream": "Free surface elevation at the upstream boundary, section 0 (m)",
+            "Q_mouth": "Discharge at the mouth, last section (m³/s, positive towards the sea)",
             "eta_mouth": f"Free surface elevation at the mouth, last section (m; km {float(ds['km'].values[-1]):g})",
         }
     csv = s["format"] == "csv"
@@ -305,20 +308,23 @@ def compare_outputs(new, ref, labels, file_stem, settings=None, legend_notes=Non
 
 
 def boundary_forcings(ds):
-    """Boundary forcings of a BARRIER output: discharge at the upstream boundary and level at the mouth.
+    """Discharge and level at the two boundaries of a BARRIER output: the upstream boundary and the mouth.
 
-    BARRIER imposes the discharge at the first section (``x = 0``) and the level at the last one (the
-    mouth), so the output at those sections reproduces the imposed series at the output times
-    (the discharge interpolated between its input values). The first output time is the initial state.
+    At each end BARRIER imposes one of them, the discharge or the level (usually the discharge at the first
+    section, ``x = 0``, and the level at the last one, the mouth): the output there reproduces the imposed series at
+    the output times (interpolated between its input values), and the other one is what the flow gives. The first
+    output time is the initial state.
 
     Args:
         ds (xr.Dataset): Output read with :func:`~environmentaltools.models.barrier.read_output`.
 
     Returns:
-        pd.DataFrame: Indexed by ``date``, columns ``Q_upstream`` (m³/s) and ``eta_mouth`` (m).
+        pd.DataFrame: Indexed by ``date``, columns ``Q_upstream`` (m³/s), ``eta_upstream`` (m), ``Q_mouth`` (m³/s)
+        and ``eta_mouth`` (m).
     """
     dates = pd.DatetimeIndex(ds["date"].values, name="date")
-    return pd.DataFrame({"Q_upstream": ds["Q"].isel(x=0).values, "eta_mouth": ds["eta"].isel(x=-1).values},
+    return pd.DataFrame({"Q_upstream": ds["Q"].isel(x=0).values, "eta_upstream": ds["eta"].isel(x=0).values,
+                         "Q_mouth": ds["Q"].isel(x=-1).values, "eta_mouth": ds["eta"].isel(x=-1).values},
                         index=dates)
 
 

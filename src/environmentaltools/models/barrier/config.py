@@ -249,6 +249,12 @@ def check_config(config):
     limiter (``COURANT_MAX``) is lowered to that maximum; BARRIER says so on the screen only from the
     commit ``bf0ce7d`` on (before, only in its log file).
 
+    The hydrodynamic boundary conditions must be ``discharge`` or ``elevation`` at each end
+    (:data:`~environmentaltools.models.barrier.base_case.BOUNDARIES`), the only types that work. BARRIER takes a
+    missing or unknown type as ``free``, which imposes nothing (with a tide at the other end the water enters or
+    leaves without control), and said nothing before the commit ``e5166cb``; ``reflective`` is a discharge of 0
+    and, before the commit ``6703828``, at the mouth it dried the mouth and emptied the estuary.
+
     Args:
         config (dict): Configuration (see :func:`read_config`).
 
@@ -266,6 +272,23 @@ def check_config(config):
     if isinstance(courant, (int, float)) and courant > top:
         problems.append(f"hydrodynamics.courant_number {courant:g} is above the maximum of the limiter "
                         f"({method or 'none'}: {top:g}): BARRIER runs with {top:g}")
+    for end in ("upstream", "downstream"):
+        kind = _get(config, ("hydrodynamics", "boundary_conditions", end, "type"))
+        kind = {2: "elevation", 3: "discharge"}.get(kind, kind)
+        if kind in ("discharge", "elevation"):
+            continue
+        key = f"hydrodynamics.boundary_conditions.{end}.type"
+        use = "use discharge (0: closed) or elevation (a level)"
+        if kind is None:
+            problems.append(f"{key} is missing: BARRIER takes it as free, which imposes nothing; {use}")
+        elif kind in ("free", 0):
+            problems.append(f"{key} is free: it imposes nothing (with a tide, water enters or leaves without "
+                            f"control); {use}")
+        elif kind in ("reflective", 1):
+            problems.append(f"{key} is reflective: use discharge with a series of 0 (a closed end; a reflective "
+                            "mouth dries and empties the estuary in BARRIER before 6703828)")
+        else:
+            problems.append(f"{key} {kind} is not a type of BARRIER: it is taken as free; {use}")
     return problems
 
 

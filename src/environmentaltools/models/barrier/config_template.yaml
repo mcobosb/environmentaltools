@@ -16,13 +16,16 @@ geometry:                             # build them with build_geometry, prismati
 hydrodynamics:
   initial_conditions:                 # required (BARRIER stops without it)
     type: calm                        # water level 0 m and Q = 0 everywhere at the start: spin-up needed
-  boundary_conditions:
+  boundary_conditions:                # one condition at each end, a series (seconds since start_date, value): the
+                                      # discharge (m3/s; 0: closed) or the level (m, vertical datum of the geometry).
+                                      # Only these two types work: BARRIER also reads free and reflective, but free
+                                      # imposes nothing and reflective is a discharge of 0
     upstream:                         # first section (x = 0)
-      type: discharge
-      file: $discharge_file           # seconds since start_date, m3/s
+      type: $upstream_type
+      file: $upstream_file
     downstream:                       # last section (the mouth)
-      type: elevation
-      file: $tide_file                # seconds since start_date, m, same vertical datum as the geometry
+      type: $downstream_type
+      file: $downstream_file
   forcing:                            # required, even without tributaries
     tributaries_file: ''              # lateral inflows (write_tributaries); '': none (an empty key or null is
                                       # read by BARRIER before bb98e6a as a file called 'null')
